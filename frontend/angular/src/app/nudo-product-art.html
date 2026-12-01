@@ -1,0 +1,5 @@
+<div [class]="'art ' + product().art + (hasImage() ? ' has-product-render' : '')" role="img"
+  [attr.aria-label]="(hasImage() ? 'Fotografía de ' : 'Ilustración de ') + product().name + ', envase de ' + product().size">
+  <div class="pack" aria-hidden="true"><div class="label"><b>nudo</b><span>{{product().label}}</span><small>{{product().size}} · BOTICA</small></div></div>
+  @if (hasImage()) {<img class="product-render" [src]="image()" width="512" height="512" [loading]="priority() ? 'eager' : 'lazy'" decoding="async" [attr.fetchpriority]="priority() ? 'high' : null" alt="">}
+</div>

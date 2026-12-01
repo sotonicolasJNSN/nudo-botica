@@ -1,0 +1,58 @@
+@let screen = state();
+@if (screen.type === 'home') {
+  <section class="hero" aria-labelledby="home-title">
+    <div class="hero-copy"><p class="eyebrow">Cuidado capilar &amp; personal</p><h1 id="home-title" tabindex="-1">Tu naturaleza.<br>Tu <em>ritual.</em></h1><p>Para tu cabello, tu piel, para ti. Pequeños gestos de cuidado, todos los días.</p><a class="button" routerLink="/productos">Explorar la botica <span aria-hidden="true">↗</span></a><p class="hero-note">Cuidado sin etiquetas. A tu manera.</p></div>
+    <div class="scene"><span class="scene-caption">LA COLECCIÓN / NUDO</span><span class="scene-stamp">Pequeños<br>rituales,<br>cada día.</span><img class="scene-photo" src="images/portada-botanica.webp" width="960" height="960" fetchpriority="high" alt="Hojas verdes con gotas de agua"><span class="scene-bottom">CABELLO · PIEL · BIENESTAR</span></div>
+    <aside class="hero-discovery" aria-labelledby="discovery-title"><h2 id="discovery-title">Encuentra tu ritual</h2>
+      <div class="discovery-links" aria-label="Explorar por categoría">@for (section of screen.sections; track section.id) {<a class="discovery-link" [routerLink]="['/productos', section.categoryIndex]"><span>{{section.title}}</span><span aria-hidden="true">↗</span></a>}</div>
+      <div class="mini-products">@for (product of screen.featured; track product.id; let first = $first) {
+        <article class="mini-product"><nudo-product-art [product]="product" [priority]="first" /><div class="mini-product-copy"><h3>{{product.name}}</h3><strong>{{money(product.price)}}</strong><a [routerLink]="['/detalle', product.id]" [attr.aria-label]="'Ver detalle de ' + product.name">Ver detalle ↗</a></div></article>
+      }</div>
+    </aside>
+  </section>
+  <div class="value-strip"><span>Una rutina para cada persona</span><span>Lo esencial, bien elegido</span><span>Tu momento de cuidado</span></div>
+  <div class="container home-selections">@for (section of screen.sections; track section.id) {
+    <section class="home-collection category-preview" [attr.aria-labelledby]="section.id"><div class="section-head"><div><p class="eyebrow">La colección / NUDO</p><h2 [id]="section.id">{{section.title}}</h2></div></div><div class="grid home-grid">@for (item of section.items; track item.id) {<nudo-product-card [product]="item" />}</div><a class="explore-more" [routerLink]="['/productos', section.categoryIndex]">Ver todos los productos de {{section.title}} <span aria-hidden="true">→</span></a></section>
+  }</div>
+} @else if (screen.type === 'detail') {
+  @let product = screen.product;
+  <div class="container"><a class="back" routerLink="/productos">← Volver a la colección</a><div class="detail">
+    <nudo-product-art [product]="product" [priority]="true" />
+    <div class="detail-copy"><p class="eyebrow">{{product.category}} / NUDO</p><h1 tabindex="-1">{{product.name}}</h1><p>{{product.description}}</p><p>Presentación · <strong>{{product.size}}</strong></p>
+      <ul class="benefits">@for (benefit of product.benefits; track $index) {<li><svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg>{{benefit}}</li>}</ul>
+      <div class="detail-price">{{money(product.price)}}</div><p class="stock-status">{{product.stock ? 'Disponibles: ' + product.stock : 'Sin existencias'}}</p>
+      <button class="button" [attr.data-add]="product.id" [disabled]="!product.stock"><svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg><span>{{product.stock ? 'Agregar al carrito' : 'Agotado'}}</span></button><p class="fine">Se agrega una unidad. Podrás ajustar la cantidad en el carrito.</p>
+    </div>
+  </div><section class="related-products" aria-labelledby="related-title"><div class="section-head"><div><p class="eyebrow">Completa tu rutina</p><h2 id="related-title">Productos que podrían interesarte</h2></div><a class="text-link" routerLink="/productos">Ver todos ↗</a></div>
+    <div class="grid">@for (item of screen.related; track item.id) {<nudo-product-card [product]="item" />}</div>
+  </section></div>
+} @else {
+  <div class="container" [class.search-results]="screen.type === 'search'">
+    @if (screen.type === 'search') {<a class="back" routerLink="/productos">← Volver a productos</a><p class="eyebrow">Búsqueda / NUDO</p><h1 tabindex="-1">{{screen.title}}</h1>}
+    @else {<div class="catalog-intro"><div><p class="eyebrow">La colección / NUDO</p><h1 tabindex="-1">{{screen.title}}</h1><p class="muted">{{screen.description}}</p></div></div>}
+    <form class="listing-controls" data-listing-controls><div class="filter-fields">
+      <label for="catalog-category">Categoría<select id="catalog-category" name="category" [value]="screen.filters.category"><option value="" [selected]="!screen.filters.category">Todas las categorías</option>@for (category of screen.categories; track category) {<option [value]="category" [selected]="screen.filters.category === category">{{category}}</option>}</select></label>
+      <label for="catalog-price">Precio<select id="catalog-price" name="price" [value]="screen.filters.price">@for (option of screen.prices; track option.value) {<option [value]="option.value" [selected]="screen.filters.price === option.value">{{option.label}}</option>}</select></label>
+      <label for="catalog-sort" class="sort-field">Ordenar por<select id="catalog-sort" name="sort" [value]="screen.filters.sort">@for (option of screen.sorts; track option.value) {<option [value]="option.value" [selected]="screen.filters.sort === option.value">{{option.label}}</option>}</select></label>
+    </div><div class="filter-actions"><button type="button" class="filter-reset" data-reset-filters>Limpiar filtros</button></div></form>
+    @if (screen.empty) {<div class="search-empty">
+      @if (screen.type === 'search') {<svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg>}
+      <h2>No hay productos con estos filtros</h2><p class="muted">Prueba con {{screen.type === 'search' ? 'otro término, categoría o rango de precio.' : 'otra categoría o rango de precio.'}}</p>
+      @if (screen.type === 'search') {
+        @if (screen.hasFilters) {<button class="secondary" type="button" data-reset-filters>Limpiar filtros</button>}
+        @else {<a class="button" routerLink="/productos">Explorar todos los productos</a>}
+      }
+    </div>}
+    @for (section of screen.sections; track section.id) {
+      @if (screen.type === 'search') {<div class="grid search-grid">@for (item of section.items; track item.id) {<nudo-product-card [product]="item" />}</div>}
+      @else {
+        <section class="category-section" [attr.aria-labelledby]="section.id"><div class="category-heading"><h2 [id]="section.id">{{section.title}}</h2></div><div class="grid" [class.home-grid]="section.preview">@for (item of section.items; track item.id) {<nudo-product-card [product]="item" />}</div>
+          @if (section.preview) {<a class="explore-more" [routerLink]="['/productos', section.categoryIndex]">Ver todos los productos de {{section.title}} <span aria-hidden="true">→</span></a>}
+        </section>
+      }
+    }
+    @if (screen.other; as other) {<section class="other-categories" aria-labelledby="other-categories-title"><h2 id="other-categories-title">También puedes explorar</h2>
+      @for (section of other; track section.id) {<section class="category-section" [attr.aria-labelledby]="section.id"><div class="category-heading"><h2 [id]="section.id">{{section.title}}</h2></div><div class="grid home-grid">@for (item of section.items; track item.id) {<nudo-product-card [product]="item" />}</div><a class="explore-more" [routerLink]="['/productos', section.categoryIndex]">Ver todos los productos de {{section.title}} <span aria-hidden="true">→</span></a></section>}
+    </section>}
+  </div>
+}

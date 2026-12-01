@@ -1,6 +1,10 @@
 'use strict';
 // Traduce HTTP a operaciones del servicio; los errores se propagan al middleware central.
 function createProductController(service) {
+  const inventoryContext = req => ({
+    responsible: req.adminUsername || 'administración',
+    canWriteStock: req.adminPermissions?.includes('inventory') ?? true,
+  });
   return {
     async list(req, res) {
       let products = await service.list();
@@ -18,11 +22,11 @@ function createProductController(service) {
       return product ? res.json(product) : res.status(404).json({ error:'Producto no encontrado' });
     },
     async create(req, res) {
-      const product = await service.create(req.body);
+      const product = await service.create(req.body, inventoryContext(req));
       return res.status(201).location(`${req.baseUrl}/${encodeURIComponent(product.id)}`).json(product);
     },
     async update(req, res) {
-      const product = await service.update(req.params.id, req.body);
+      const product = await service.update(req.params.id, req.body, inventoryContext(req));
       return product ? res.json(product) : res.status(404).json({ error:'Producto no encontrado' });
     },
     async remove(req, res) {

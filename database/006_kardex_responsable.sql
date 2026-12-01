@@ -73,4 +73,17 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.nudo_adjust_stock(TEXT, TEXT, INTEGER, INTEGER, TEXT, TEXT) FROM PUBLIC;
 
+CREATE OR REPLACE FUNCTION public.nudo_require_zero_stock_to_delete() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
+BEGIN
+  IF coalesce((OLD.data->>'stock')::bigint, 0) > 0 THEN
+    RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'PRODUCT_HAS_STOCK';
+  END IF;
+  RETURN OLD;
+END;
+$$;
+DROP TRIGGER IF EXISTS nudo_require_zero_stock_before_delete ON public.products;
+CREATE TRIGGER nudo_require_zero_stock_before_delete BEFORE DELETE ON public.products
+  FOR EACH ROW EXECUTE FUNCTION public.nudo_require_zero_stock_to_delete();
+
 COMMIT;

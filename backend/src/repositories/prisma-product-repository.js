@@ -3,6 +3,13 @@ const { mapInventoryError } = require('./inventory-error');
 
 // Conserva el mismo contrato que los repositorios PostgreSQL y Supabase.
 function createPrismaProductRepository(prisma) {
+  const audited = (context, work) => {
+    if (!context?.responsible || !prisma.$transaction) return work(prisma);
+    return prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT set_config('nudo.inventory_responsible', ${context.responsible}, true)`;
+      return work(tx);
+    });
+  };
   return {
     async list() {
       const rows = await prisma.product.findMany({ orderBy: [{ position: 'asc' }, { id: 'asc' }] });
@@ -12,25 +19,41 @@ function createPrismaProductRepository(prisma) {
       const row = await prisma.product.findUnique({ where: { id } });
       return row?.data;
     },
-    async create(product) {
+    async create(product, context) {
       try {
-        // Mantiene la misma asignación de posición que los repositorios existentes.
-        const last = await prisma.product.aggregate({ _max: { position: true } });
-        const row = await prisma.product.create({ data: { id: product.id, position: (last._max.position ?? -1) + 1, data: product } });
-        return row.data;
+        return await audited(context, async client => {
+          const last = await client.product.aggregate({ _max: { position: true } });
+          const row = await client.product.create({ data: { id: product.id, position: (last._max.position ?? -1) + 1, data: product } });
+          return row.data;
+        });
       } catch (error) {
         if (error.code === 'P2002') { error.status = 409; error.message = 'El producto ya existe'; }
         throw error;
       }
     },
-    async update(id, product) {
-      // updateMany evita que una ausencia provoque una excepción P2025.
-      const result = await prisma.product.updateMany({ where: { id }, data: { data: product } });
-      return result.count ? product : undefined;
+    async update(id, product, context) {
+      return audited(context, async client => {
+        if (context?.canWriteStock === false) {
+          const rows = await client.$queryRaw`SELECT data FROM products WHERE id = ${id} FOR UPDATE`;
+          if (!rows.length) return;
+          if ((rows[0].data.stock ?? 0) !== product.stock) {
+            throw Object.assign(new Error('Tu sesión no puede cambiar el stock'), { status: 403 });
+          }
+        }
+        const result = await client.product.updateMany({ where: { id }, data: { data: product } });
+        return result.count ? product : undefined;
+      });
     },
     async remove(id) {
-      const result = await prisma.product.deleteMany({ where: { id } });
-      return result.count > 0;
+      try {
+        const result = await prisma.product.deleteMany({ where: { id } });
+        return result.count > 0;
+      } catch (error) {
+        if (String(error.meta?.database_error || error.meta?.message || error.message).includes('PRODUCT_HAS_STOCK')) {
+          throw Object.assign(new Error('Ajusta el stock a cero antes de eliminar el producto'), { status: 409 });
+        }
+        throw error;
+      }
     },
     async placeOrder(order) {
       try {

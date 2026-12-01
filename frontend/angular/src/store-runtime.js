@@ -1,5 +1,5 @@
 'use strict';
-globalThis.mountNudoStore = function (storeRoot, api, navigation, signal) {
+globalThis.mountNudoStore = function (storeRoot, api, navigation, signal, draw) {
 const listen = (target, event, callback, capture = false) => target.addEventListener(event, callback, { capture, signal });
 listen(document, 'error', event => {
   if (event.target?.classList?.contains('product-render')) {
@@ -12,13 +12,11 @@ const catalogNotice = storeRoot.querySelector('#catalog-status');
 catalogNotice.textContent = catalogState === 'error' ? 'No se pudo conectar con el catálogo.' : catalogState === 'empty' ? 'El catálogo de la base de datos está vacío.' : 'Catálogo conectado a la API.';
 // Controlador: coordina estado, eventos y navegaci?n.
 const { products, categories, priceRanges, sortOptions, collections, collectionProducts, relatedProducts, normalizeSearch, filteredProducts, total, availableStock, maxQuantity, deliveryFee, passesLuhn } = globalThis.NudoModel;
-const { money, escapeHTML, icon, categoryIcon, art, heading, card, miniProduct, totals, summary, stepper } = globalThis.NudoView;
+const { money, escapeHTML, icon, categoryIcon } = globalThis.NudoView;
 
 const listingOptions = { categories, priceRanges, sortOptions };
 const filterFields = (prefix, state) => NudoListing.filterFields(prefix, state, listingOptions, escapeHTML);
-const listingControls = state => NudoListing.controls(state, listingOptions, escapeHTML);
 const listingStateFrom = NudoListing.stateFrom;
-const quickCategories = categories;
 const app = storeRoot.querySelector('#app');
 const status = storeRoot.querySelector('#status');
 const cartFeedback = storeRoot.querySelector('#cart-feedback');
@@ -43,7 +41,6 @@ let phonePickerResizeTimer;
 function countryFlag(iso) {
   return /^[A-Z]{2}$/.test(iso) && !['XK', 'AC', 'TA'].includes(iso) ? String.fromCodePoint(...[...iso].map(char => 0x1F1E6 + char.charCodeAt(0) - 65)) : '🌐';
 }
-const phoneCountryOptions = selected => phoneCountries.map(({ iso, name }) => `<option value="${iso}" ${iso === selected ? 'selected' : ''}>${escapeHTML(name)}</option>`).join('');
 const phoneMaxLength = iso => iso === 'EC' ? 9 : 15 - (dialCodes[iso] || '').length;
 const normalizeMobile = (value, iso, maxLength) => {
   const digits = value.replace(/[^0-9]/g, '');
@@ -153,7 +150,6 @@ function showCartFeedback(message) {
   window.clearTimeout(cartFeedbackTimer);
   cartFeedbackTimer = window.setTimeout(() => { cartFeedback.hidden = true; }, 3200);
 }
-const categoryHref = category => '#productos/' + categories.indexOf(category);
 function replaceRoute(route) { navigation.go(route, true); }
 
 const currentFulfillment = () => payment.method === 'local' ? 'local-pickup' : payment.delivery === 'home' ? 'online-home' : 'online-pickup';
@@ -162,21 +158,13 @@ const fulfillmentLabel = value => ({
   'online-home': 'Entrega a domicilio en Ecuador.',
   'online-pickup': 'Retiro en 12 de Octubre y Veintimilla.'
 })[value];
-const paymentButtonLabel = () => payment.method === 'local' ? 'Continuar' : 'Finalizar pedido';
-const paymentOption = (name, value, label) => `<label class="checkout-choice"><input type="radio" name="${name}" value="${value}" tabindex="0" ${payment[name] === value ? 'checked' : ''}><span>${label}</span></label>`;
-function destinationFields() {
-  if (currentFulfillment() !== 'online-home') return '';
-  return `<fieldset class="checkout-options"><legend>Destino en Ecuador</legend><div class="fields">${[
-    ['city', 'Ciudad', 'address-level2'], ['address', 'Dirección / calle y número', 'address-line1'],
-    ['complement', 'Complemento (opcional)', 'address-line2'], ['postal', 'Código postal', 'postal-code']
-  ].map(([name, label, autocomplete]) => `<div class="field"><label for="payment-${name}">${label}${name !== 'complement' ? ' *' : ''}</label><input id="payment-${name}" name="${name}" autocomplete="${autocomplete}" ${name !== 'complement' ? 'required' : ''} ${name === 'postal' ? 'inputmode="numeric"' : 'maxlength="160"'} value="${escapeHTML(payment.destination[name])}" aria-describedby="error-${name}${name === 'postal' ? ' help-postal postal-rule' : ''}"><span class="field-error" id="error-${name}" aria-live="polite" aria-atomic="true"></span></div>`).join('')}</div><p id="postal-rule" class="field-help">El código postal debe contener seis dígitos.</p><p id="help-postal" class="field-help">Consulte su Código Postal en: <a href="https://www.codigopostal.gob.ec/" target="_blank" rel="noopener">Código Postal Ecuador</a></p></fieldset>`;
-}
-function cardFields() {
-  if (payment.method !== 'online') return '';
-  return `<fieldset class="checkout-options"><legend>Pago en línea</legend><p class="fine">Simulación: no se realiza ningún cobro. No introduzcas datos reales de tarjeta.</p><div class="fields">${[
-    ['cardNumber', 'Número de tarjeta', '0000 0000 0000 0000', 23],
-    ['expiry', 'Vencimiento (MM/AA)', 'MM/AA', 5], ['cvv', 'CVV', '123', 4]
-  ].map(([name, label, placeholder, max]) => `<div class="field"><label for="payment-${name}">${label} *</label><input id="payment-${name}" name="${name}" type="text" required autocomplete="off" inputmode="numeric" maxlength="${max}" placeholder="${placeholder}" aria-describedby="error-${name}"><span class="field-error" id="error-${name}" aria-live="polite" aria-atomic="true"></span></div>`).join('')}</div></fieldset>`;
+function drawPayment() {
+  const iso = shipping.phoneCountry;
+  const fulfillment = currentFulfillment();
+  draw({ type: 'payment', items: cart, buyer: shipping, flag: countryFlag(iso),
+    country: phoneCountries.find(country => country.iso === iso)?.name || iso, prefix: dialCodes[iso],
+    method: payment.method, delivery: payment.delivery, destination: payment.destination,
+    fulfillment: fulfillmentLabel(fulfillment), fee: deliveryFee(fulfillment) });
 }
 function cardError(input) {
   if (input.name === 'cardNumber') {
@@ -207,19 +195,6 @@ function formatCardNumber(input) {
   input.value = digits.replace(/(.{4})/g, '$1 ').trim();
   const caretPosition = digitCount => digitCount + Math.floor(Math.max(0, digitCount - 1) / 4);
   input.setSelectionRange(caretPosition(startDigits), caretPosition(endDigits));
-}
-function ticketDestination(destination) {
-  if (!destination) return '';
-  const lines = [
-    escapeHTML(destination.address),
-    destination.complement ? escapeHTML(destination.complement) : '',
-    `${escapeHTML(destination.city)} · CP ${escapeHTML(destination.postal)}`
-  ].filter(Boolean);
-  return `<section class="ticket-address" aria-labelledby="ticket-address-title"><h3 id="ticket-address-title">Dirección de entrega</h3><address>${lines.join('<br>')}</address></section>`;
-}
-function ticketBuyer(buyer) {
-  const countryName = phoneCountries.find(country => country.iso === buyer.phoneCountry)?.name || buyer.phoneCountry;
-  return `<section class="ticket-buyer" aria-labelledby="ticket-buyer-title"><h3 id="ticket-buyer-title">Datos del comprador</h3><dl><div><dt>Nombre</dt><dd>${escapeHTML(buyer.firstName)} ${escapeHTML(buyer.firstSurname)}</dd></div><div><dt>Correo</dt><dd>${escapeHTML(buyer.email)}</dd></div><div><dt>Celular</dt><dd>${countryFlag(buyer.phoneCountry)} ${escapeHTML(countryName)} +${escapeHTML(dialCodes[buyer.phoneCountry])} ${escapeHTML(buyer.mobile)}</dd></div></dl></section>`;
 }
 function createVerificationCode() {
   if (!window.crypto?.getRandomValues) throw new Error('No está disponible un generador seguro para el código del pedido.');
@@ -316,14 +291,9 @@ function editPayment(event) {
   if (input.type === 'radio' && ['method', 'delivery'].includes(input.name)) {
     if (event.type !== 'change') return;
     payment[input.name] = input.value;
-    storeRoot.querySelector('#form-error').textContent = '';
-    storeRoot.querySelector('#local-notice').hidden = payment.method !== 'local';
-    storeRoot.querySelector('#delivery-options').hidden = payment.method !== 'online';
-    storeRoot.querySelector('#card-panel').innerHTML = cardFields();
-    storeRoot.querySelector('#destination-panel').innerHTML = destinationFields();
-    storeRoot.querySelector('[data-pay]').textContent = paymentButtonLabel();
-    storeRoot.querySelector('#payment-summary').innerHTML = summary(cart, currentFulfillment());
-    storeRoot.querySelector('#fulfillment-summary').textContent = fulfillmentLabel(currentFulfillment());
+    const choice = { name: input.name, value: input.value };
+    drawPayment();
+    app.querySelector('input[name="' + CSS.escape(choice.name) + '"][value="' + CSS.escape(choice.value) + '"]')?.focus({ preventScroll: true });
     announce(fulfillmentLabel(currentFulfillment()) + (currentFulfillment() === 'online-home' ? ' Envío: ' + money(deliveryFee(currentFulfillment())) + '. Completa el destino.' : ' No se requiere dirección ni código postal.'));
   } else {
     if (Object.hasOwn(payment.destination, input.name)) payment.destination[input.name] = input.value;
@@ -372,54 +342,55 @@ function render(options = {}) {
     const active = link.hash === '#' + route || ((product || isCatalog || isSearch) && link.hash === '#productos');
     if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   });
+  draw();
+  const section = (title, id, items, preview) => ({ title, id, items, preview, categoryIndex: categories.indexOf(title) });
+  const screenOptions = { categories, prices: priceRanges, sorts: sortOptions, filters: listingState };
   if (route === 'inicio') {
-    app.innerHTML = `<section class="hero" aria-labelledby="home-title">
-      <div class="hero-copy"><p class="eyebrow">Cuidado capilar & personal</p><h1 id="home-title" tabindex="-1">Tu naturaleza.<br>Tu <em>ritual.</em></h1><p>Para tu cabello, tu piel, para ti. Pequeños gestos de cuidado, todos los días.</p><a class="button" href="#productos">Explorar la botica <span aria-hidden="true">↗</span></a><p class="hero-note">Cuidado sin etiquetas. A tu manera.</p></div>
-      <div class="scene"><span class="scene-caption">LA COLECCIÓN / NUDO</span><span class="scene-stamp">Pequeños<br>rituales,<br>cada día.</span><img class="scene-photo" src="images/portada-botanica.webp" width="960" height="960" fetchpriority="high" alt="Hojas verdes con gotas de agua"><span class="scene-bottom">CABELLO · PIEL · BIENESTAR</span></div>
-      <aside class="hero-discovery" aria-labelledby="discovery-title"><h2 id="discovery-title">Encuentra tu ritual</h2><div class="discovery-links" aria-label="Explorar por categoría">${quickCategories.map(category => `<a class="discovery-link" href="${categoryHref(category)}"><span>${category}</span><span aria-hidden="true">↗</span></a>`).join('')}</div><div class="mini-products">${products.slice(0, 2).map(miniProduct).join('')}</div></aside>
-      </section><div class="value-strip"><span>Una rutina para cada persona</span><span>Lo esencial, bien elegido</span><span>Tu momento de cuidado</span></div><div class="container home-selections">${categories.map((category, index) => { const items = products.filter(item => item.category === category); return '<section class="home-collection category-preview" aria-labelledby="home-category-' + index + '"><div class="section-head"><div><p class="eyebrow">La colección / NUDO</p><h2 id="home-category-' + index + '">' + category + '</h2></div></div><div class="grid home-grid">' + items.map(card).join('') + '</div><a class="explore-more" href="' + categoryHref(category) + '">Ver todos los productos de ' + category + ' <span aria-hidden="true">→</span></a></section>'; }).join('')}</div>`;
+    draw({ type: 'home', featured: products.slice(0, 2), sections: categories.map((category, index) =>
+      section(category, 'home-category-' + index, products.filter(item => item.category === category), true)) });
   } else if (isSearch) {
     const results = filteredProducts(products, listingState, searchQuery);
-    app.innerHTML = NudoListing.searchScreen({query:searchQuery, state:listingState, results, heading, card, icon, escapeHTML, options:listingOptions});
+    draw({ ...screenOptions, type: 'search', title: 'Resultados para “' + searchQuery + '”', sections: results.length ? [section('', 'search-results', results, false)] : [],
+      empty: !results.length, hasFilters: Boolean(listingState.category || listingState.price !== 'all' || listingState.sort !== 'list') });
   } else if (isCatalog) {
-    const selected = categoryIndex < 0 ? (listingState.category || null) : categories[categoryIndex];
-    const catalogSection = (title, id, items, preview) => '<section class="category-section" aria-labelledby="' + id + '"><div class="category-heading"><h2 id="' + id + '">' + title + '</h2></div><div class="grid' + (preview ? ' home-grid' : '') + '">' + items.map(card).join('') + '</div>' + (preview ? '<a class="explore-more" href="' + categoryHref(title) + '">Ver todos los productos de ' + title + ' <span aria-hidden="true">→</span></a>' : '') + '</section>';
-    const sourceProducts = collection ? collectionProducts(collection) : products;
-    const results = filteredProducts(sourceProducts, listingState);
-    const otherCategories = categories.filter(category => category !== selected).map((category, index) =>
-      catalogSection(category, 'other-category-' + index, products.filter(item => item.category === category), true)
-    ).join('');
-    const showPreviews = !collection && !selected && !routeQuery;
-    const catalogContent = collection
-      ? results.length ? catalogSection(collection.title, 'collection-' + collection.id, results, false) : `<div class="search-empty"><h2>No hay productos con estos filtros</h2><p class="muted">Prueba con otra categoría o rango de precio.</p></div>`
-      : selected && !routeQuery
-        ? catalogSection(selected, 'category-' + categoryIndex, results, false) + '<section class="other-categories" aria-labelledby="other-categories-title"><h2 id="other-categories-title">También puedes explorar</h2>' + otherCategories + '</section>'
-        : showPreviews
-          ? categories.map((category, index) => catalogSection(category, 'category-' + index, products.filter(item => item.category === category), true)).join('')
-          : results.length ? catalogSection(listingState.category || 'Productos', 'filtered-products', results, false) : `<div class="search-empty"><h2>No hay productos con estos filtros</h2><p class="muted">Prueba con otra categoría o rango de precio.</p></div>`;
-    app.innerHTML = '<div class="container"><div class="catalog-intro"><div>' + heading('La colección / NUDO', collection ? collection.title : selected || 'Tu próxima rutina.') + '<p class="muted">' + (collection ? collection.description : selected ? 'Descubre toda la colección de ' + selected.toLowerCase() + ' y encuentra tus esenciales.' : 'Cabello, estilo y cuidado personal. Elige lo que acompaña tu rutina.') + '</p></div></div>' + listingControls(listingState) + catalogContent + '</div>';
+    const selected = categoryIndex < 0 ? listingState.category || null : categories[categoryIndex];
+    const results = filteredProducts(collection ? collectionProducts(collection) : products, listingState);
+    const previews = categories.map((category, index) => section(category, 'category-' + index, products.filter(item => item.category === category), true));
+    let sections = [];
+    let other;
+    if (collection) {
+      if (results.length) sections = [section(collection.title, 'collection-' + collection.id, results, false)];
+    } else if (selected && !routeQuery) {
+      sections = [section(selected, 'category-' + categoryIndex, results, false)];
+      other = previews.filter(category => category.title !== selected);
+    } else if (!selected && !routeQuery) {
+      sections = previews;
+    } else if (results.length) {
+      sections = [section(listingState.category || 'Productos', 'filtered-products', results, false)];
+    }
+    const description = collection ? collection.description : selected
+      ? 'Descubre toda la colección de ' + selected.toLowerCase() + ' y encuentra tus esenciales.'
+      : 'Cabello, estilo y cuidado personal. Elige lo que acompaña tu rutina.';
+    draw({ ...screenOptions, type: 'catalog', title: collection?.title || selected || 'Tu próxima rutina.', description, sections, other, empty: !sections.length });
   } else if (product) {
-    const stock = availableStock(product);
-    app.innerHTML = `<div class="container"><a class="back" href="#productos">← Volver a la colección</a><div class="detail">${art(product, { priority: true })}<div class="detail-copy">${heading(escapeHTML(product.category) + ' / NUDO', escapeHTML(product.name))}<p>${escapeHTML(product.description)}</p><p>Presentación · <strong>${escapeHTML(product.size)}</strong></p><ul class="benefits">${product.benefits.map(benefit => `<li>${icon('check')}${escapeHTML(benefit)}</li>`).join('')}</ul><div class="detail-price">${money(product.price)}</div><p class="stock-status">${stock ? `Disponibles: ${stock}` : 'Sin existencias'}</p><button class="button" data-add="${escapeHTML(product.id)}" ${stock ? '' : 'disabled'}>${icon('cart')}<span>${stock ? 'Agregar al carrito' : 'Agotado'}</span></button><p class="fine">Se agrega una unidad. Podrás ajustar la cantidad en el carrito.</p></div></div><section class="related-products" aria-labelledby="related-title"><div class="section-head"><div><p class="eyebrow">Completa tu rutina</p><h2 id="related-title">Productos que podrían interesarte</h2></div><a class="text-link" href="#productos">Ver todos ↗</a></div><div class="grid">${relatedProducts(product).map(card).join('')}</div></section></div>`;
+    draw({ type: 'detail', product, related: relatedProducts(product) });
   } else if (route === 'carrito') {
-    app.innerHTML = `<div class="container">${heading('Tu selección', 'Carrito')}${cart.length ? `<div class="layout"><div class="cart-items"><div class="cart-actions"><a class="back" href="#productos">← Seguir explorando</a><button class="secondary empty-cart" type="button" data-empty-cart>Vaciar carrito</button></div>${cart.map(item => `<article class="cart-row">${art(item.product)}<div><h2><a href="#detalle/${escapeHTML(item.product.id)}">${escapeHTML(item.product.name)}</a></h2><p>${escapeHTML(item.product.size)} · ${money(item.product.price)} / unidad · ${availableStock(item.product)} disponibles</p><strong class="cart-price">${money(item.product.price * item.quantity)}</strong><div class="quantity"><button class="secondary" data-change="-1" data-id="${escapeHTML(item.product.id)}" aria-label="Restar una unidad de ${escapeHTML(item.product.name)}" ${item.quantity === 1 ? 'disabled' : ''}>−</button><label class="sr-only" for="quantity-${escapeHTML(item.product.id)}">Cantidad de ${escapeHTML(item.product.name)}</label><input id="quantity-${escapeHTML(item.product.id)}" type="number" min="1" max="${maxQuantity(item.product)}" step="1" value="${item.quantity}" data-quantity="${escapeHTML(item.product.id)}"><button class="secondary" data-change="1" data-id="${escapeHTML(item.product.id)}" aria-label="Sumar una unidad de ${escapeHTML(item.product.name)}" ${item.quantity >= maxQuantity(item.product) ? 'disabled' : ''}>+</button><button class="remove" data-remove="${escapeHTML(item.product.id)}" aria-label="Eliminar ${escapeHTML(item.product.name)}">Eliminar</button></div></div></article>`).join('')}</div><aside class="panel" aria-label="Resumen del carrito"><h2>${icon('cart')}Tu ritual, listo.</h2>${totals(cart)}<a class="button" href="#envio">Continuar a datos de compra/contacto →</a></aside></div>` : `<div class="empty"><div class="empty-icon">${icon('cart')}</div><h2>Tu ritual está por empezar.</h2><p class="muted">Tu carrito está vacío. Explora nuestros esenciales y encuentra un momento para ti.</p><a class="button" href="#productos">Explorar productos ↗</a></div>`}</div>`;
+    draw({ type: 'cart', items: cart });
   } else if (route === 'envio') {
-    const fields = [
-      ['firstName', 'Nombre', 'given-name', true],
-      ['firstSurname', 'Apellido', 'family-name', true],
-      ['email', 'Correo electrónico', 'email', true]
-    ];
-    const phoneCountry = shipping.phoneCountry || 'EC';
-    app.innerHTML = `<div class="container">${stepper(1)}${heading('Tu pedido / 01', 'Datos de compra/contacto')}<p class="muted">Los campos con * son obligatorios.</p><p><strong>Contexto de la compra:</strong> Ecuador</p><div class="layout"><form id="shipping-form" novalidate><div id="form-error" class="form-error" role="alert"></div><div class="fields">${fields.map(([name, label, autocomplete, required]) => `<div class="field"><label for="shipping-${name}">${label}${required ? ' <span aria-hidden="true">*</span>' : ''}</label><input id="shipping-${name}" name="${name}" type="${name === 'email' ? 'email' : 'text'}" autocomplete="${autocomplete}" maxlength="160" ${required ? 'required' : ''} aria-describedby="error-${name}" value="${escapeHTML(shipping[name] || '')}"><span class="field-error" id="error-${name}" aria-live="polite" aria-atomic="true"></span></div>`).join('')}
-
-    <div class="phone-fields wide"><div class="field phone-country-field"><label for="shipping-phoneCountry">País del celular / prefijo</label><span class="phone-country-control"><span id="shipping-phoneCountry-flag" class="phone-country-flag">${countryFlag(phoneCountry)}</span><select id="shipping-phoneCountry" name="phoneCountry" aria-describedby="error-phoneCountry">${phoneCountryOptions(phoneCountry)}</select><span id="phone-prefix" class="phone-prefix">+${dialCodes[phoneCountry]}</span></span><span class="field-error" id="error-phoneCountry" aria-live="polite" aria-atomic="true"></span></div><div class="field phone-number-field"><label for="shipping-mobile">Celular *</label><input id="shipping-mobile" name="mobile" type="tel" required inputmode="tel" autocomplete="tel-national" maxlength="${phoneMaxLength(phoneCountry)}" value="${escapeHTML(shipping.mobile || '')}" aria-describedby="error-mobile help-mobile"><span class="field-error" id="error-mobile" aria-live="polite" aria-atomic="true"></span></div><span class="field-help wide" id="help-mobile">Para Ecuador: máximo nueve dígitos, empezando en 9 y sin cero inicial. En otros países, hasta 15 dígitos contando el prefijo seleccionado.</span></div>
-    </div><div class="actions"><button type="submit">Continuar al pago →</button><a class="text-link" href="#carrito">← Volver al carrito</a></div><p class="fine">Los datos de contacto se usan para este pedido y aparecen en su confirmación; no se guardan al recargar la página.</p></form><aside class="panel"><h2>Tu selección</h2>${summary(cart)}</aside></div></div>`;
+    const iso = shipping.phoneCountry || 'EC';
+    draw({ type: 'contact', items: cart, buyer: shipping, countries: phoneCountries, iso,
+      flag: countryFlag(iso), prefix: dialCodes[iso], maximum: phoneMaxLength(iso) });
   } else if (route === 'pago') {
-    app.innerHTML = `<div class="container">${stepper(2)}${heading('Tu pedido / 02', 'Pago')}<div class="layout"><div>${ticketBuyer(shipping)}<a class="text-link" href="#envio">← Editar contacto</a><form id="payment-form" novalidate><div id="form-error" class="form-error" role="alert"></div><fieldset class="checkout-options"><legend>Elige cómo pagar</legend><div class="segmented">${paymentOption('method', 'local', 'Pagar y retirar en el local')}${paymentOption('method', 'online', 'Pago en línea')}</div></fieldset><p id="local-notice" ${payment.method === 'local' ? '' : 'hidden'}>Pago pendiente en el local. Retira en 12 de Octubre y Veintimilla. No necesitas indicar un destino.</p><fieldset id="delivery-options" class="checkout-options" ${payment.method === 'online' ? '' : 'hidden'}><legend>Entrega del pedido</legend><div class="segmented">${paymentOption('delivery', 'home', 'Enviar a casa')}${paymentOption('delivery', 'pickup', 'Retirar en el local')}</div></fieldset><div id="card-panel">${cardFields()}</div><div id="destination-panel">${destinationFields()}</div></form></div><aside class="panel"><h2>Resumen del pedido</h2><div id="payment-summary">${summary(cart, currentFulfillment())}</div><p id="fulfillment-summary">${fulfillmentLabel(currentFulfillment())}</p><button class="button" type="submit" form="payment-form" data-pay>${paymentButtonLabel()}</button><a class="text-link" href="#carrito">Editar carrito</a></aside></div></div>`;
+    drawPayment();
   } else if (route === 'confirmacion') {
     const ticketTitle = order.paymentMethod === 'local' ? 'Ticket de pago' : order.fulfillment === 'online-home' ? 'Ticket de envío' : 'Ticket de retiro';
     const paymentStatus = order.paymentMethod === 'local' ? 'Pago pendiente en el local.' : 'Pago en línea simulado; no se ha realizado ningún cobro.';
-    app.innerHTML = `<div class="container confirmation">${stepper(3)}<div class="success-mark" aria-hidden="true">✓</div>${heading('Tu pedido / 03', ticketTitle)}<p class="confirmation-encouragement">Gracias por elegir NUDO. Sigue explorando y encuentra más esenciales para tu rutina.</p><p class="checkout-disclosure"><strong>${paymentStatus}</strong></p><p class="checkout-disclosure">El inventario se actualizó para las cantidades de este pedido.</p><div class="panel ticket-panel"><h2>Resumen del pedido</h2><p class="verification-code"><span>Código de verificación</span><strong>${order.reference}</strong></p>${summary(order.items, order.fulfillment)}<p>${order.paymentMethod === 'local' ? 'Punto de pago: 12 de Octubre y Veintimilla.' : fulfillmentLabel(order.fulfillment)}</p>${ticketBuyer(order.buyer)}${order.fulfillment === 'online-home' ? ticketDestination(order.destination) + '<p>Envío a casa · Cargo de envío: ' + money(order.deliveryFee) + '</p>' : ''}</div><div class="actions"><a class="button" href="#productos">Seguir explorando ↗</a><a class="text-link" href="#inicio">Volver al inicio</a></div></div>`;
+    const iso = order.buyer.phoneCountry;
+    draw({ type: 'ticket', items: order.items, buyer: order.buyer, flag: countryFlag(iso),
+      country: phoneCountries.find(country => country.iso === iso)?.name || iso, prefix: dialCodes[iso],
+      title: ticketTitle, paymentStatus, reference: order.reference, fee: order.deliveryFee,
+      fulfillment: order.paymentMethod === 'local' ? 'Punto de pago: 12 de Octubre y Veintimilla.' : fulfillmentLabel(order.fulfillment),
+      destination: order.fulfillment === 'online-home' ? order.destination : undefined });
   }
   initializePhonePicker();
   document.title = app.querySelector('h1').textContent + ' | NUDO';

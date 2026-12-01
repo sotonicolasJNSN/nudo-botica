@@ -1,8 +1,12 @@
-import { AfterViewInit, Component, DestroyRef, ElementRef, inject } from '@angular/core';
+import { AfterViewInit, ApplicationRef, Component, ComponentRef, DestroyRef, ElementRef, EnvironmentInjector, createComponent, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { Api, InventoryOrder, Product } from './api';
+import { StoreScreen, StoreScreens } from './store-screens';
+import { CheckoutScreen, CheckoutScreens } from './checkout-screens';
+
+type Screen = StoreScreen | CheckoutScreen;
 
 type CatalogState = 'api' | 'empty' | 'error';
 interface StoreNavigation {
@@ -16,7 +20,7 @@ interface StoreApi {
 declare global {
   var NudoModel: { products: Product[]; categories: string[] };
   var mountNudoStore: (host: HTMLElement, api: StoreApi, navigation: StoreNavigation,
-    signal: AbortSignal) => Promise<(() => void) | undefined>;
+    signal: AbortSignal, draw: (screen?: Screen) => void) => Promise<(() => void) | undefined>;
 }
 
 @Component({selector: 'app-store', templateUrl: './store.html', host: {style: 'display: contents'}})
@@ -25,11 +29,14 @@ export class Store implements AfterViewInit {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
+  private readonly environment = inject(EnvironmentInjector);
+  private readonly application = inject(ApplicationRef);
+  private screen?: ComponentRef<StoreScreens | CheckoutScreens>;
   private render?: () => void;
 
   ngAfterViewInit(): void {
     const controller = new AbortController();
-    this.destroy.onDestroy(() => controller.abort());
+    this.destroy.onDestroy(() => { controller.abort(); this.draw(); });
     this.router.events.pipe(
       filter(event => event instanceof NavigationEnd), takeUntilDestroyed(this.destroy),
     ).subscribe(() => this.render?.());
@@ -39,10 +46,29 @@ export class Store implements AfterViewInit {
     }, {
       current: () => this.router.url.replace(/^\//, ''),
       go: (path, replaceUrl) => { void this.router.navigateByUrl('/' + path, {replaceUrl}); },
-    }, controller.signal).then(render => this.render = render).catch(() => {
+    }, controller.signal, screen => this.draw(screen)).then(render => this.render = render).catch(() => {
       const status = this.host.querySelector('#catalog-status');
       if (status) status.textContent = 'No se pudo iniciar la tienda.';
     });
+  }
+
+  private draw(screen?: Screen): void {
+    if (this.screen) {
+      this.application.detachView(this.screen.hostView);
+      this.screen.destroy();
+      this.screen = undefined;
+    }
+    if (!screen) return;
+    const main = this.host.querySelector('main');
+    if (!main) return;
+    const hostElement = document.createElement('nudo-store-screen');
+    main.replaceChildren(hostElement);
+    const type = screen.type === 'cart' || screen.type === 'contact' || screen.type === 'ticket' || screen.type === 'payment' ? CheckoutScreens : StoreScreens;
+    const component = createComponent<StoreScreens | CheckoutScreens>(type, {hostElement, environmentInjector: this.environment});
+    this.screen = component;
+    this.application.attachView(component.hostView);
+    component.setInput('state', screen);
+    component.changeDetectorRef.detectChanges();
   }
 
   private async loadCatalog(): Promise<CatalogState> {

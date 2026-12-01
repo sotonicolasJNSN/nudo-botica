@@ -70,6 +70,7 @@ function createApp(repository, { frontendOrigin, adminPassword = process.env.ADM
       if (!required.some(permission => grants.includes(permission))) {
         return res.status(403).json({ error: 'Tu sesión no tiene permiso para esta operación' });
       }
+      req.adminPermissions = grants;
       next();
     } catch (error) { next(error); }
   };

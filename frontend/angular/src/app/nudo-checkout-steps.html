@@ -1,0 +1,3 @@
+<ol class="stepper" aria-label="Pasos del checkout">@for (item of steps; track item.symbol; let index = $index) {
+<li [class.done]="index + 1 < step()" [attr.aria-current]="index + 1 === step() ? 'step' : null"><span aria-hidden="true"><svg class="icon" aria-hidden="true"><use [attr.href]="'#icon-' + (index + 1 < step() ? 'check' : item.symbol)"></use></svg></span>{{item.label}}</li>
+}</ol>

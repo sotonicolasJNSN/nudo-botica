@@ -4,6 +4,10 @@ const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const { Client } = require('pg');
 
+async function applyInventoryScript(client, script) {
+  await client.query(await readFile(path.resolve(__dirname, '../../database', script), 'utf8'));
+}
+
 async function preparePreview() {
   const url = new URL(process.env.DATABASE_URL);
   if (process.env.NUDO_PREVIEW !== '1' || url.pathname !== '/nudo_preview' || !url.hostname.startsWith('dpg-')) {
@@ -18,7 +22,11 @@ async function preparePreview() {
     });
     if (migration.status !== 0) throw new Error('Fallaron las migraciones de la base de prueba');
     const current = await client.query("SELECT to_regclass('public.nudo_preview_ready') AS ready");
-    if (current.rows[0].ready) return;
+    if (current.rows[0].ready) {
+      const upgrade = await client.query("SELECT to_regprocedure('public.nudo_require_zero_stock_to_delete()') AS ready");
+      if (!upgrade.rows[0].ready) await applyInventoryScript(client, '006_kardex_responsable.sql');
+      return;
+    }
     const response = await fetch('https://nudo-botica.onrender.com/api/products', {
       signal: AbortSignal.timeout(90000),
     });
@@ -36,7 +44,7 @@ async function preparePreview() {
       throw error;
     }
     for (const script of ['004_inventory.sql', '005_kardex.sql', '006_kardex_responsable.sql']) {
-      await client.query(await readFile(path.resolve(__dirname, '../../database', script), 'utf8'));
+      await applyInventoryScript(client, script);
     }
     await client.query('CREATE TABLE public.nudo_preview_ready (created_at TIMESTAMPTZ NOT NULL DEFAULT now())');
     console.log('Base de prueba preparada con ' + products.length + ' productos públicos');

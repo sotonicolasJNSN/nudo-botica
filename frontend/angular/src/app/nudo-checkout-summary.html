@@ -1,0 +1,4 @@
+@if (showItems()) {<ul class="summary">@for (item of items(); track item.product.id) {<li><span>{{item.product.name}} × {{item.quantity}}</span><strong>{{money(item.product.price * item.quantity)}}</strong></li>}</ul>}
+<dl class="totals"><div><dt>Subtotal</dt><dd>{{money(subtotal())}}</dd></div>
+@if (fee()) {<div><dt>Envío</dt><dd>{{money(fee())}}</dd></div>}
+<div class="total"><dt>Total</dt><dd>{{money(subtotal() + fee())}}</dd></div></dl>

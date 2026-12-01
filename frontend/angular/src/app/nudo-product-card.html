@@ -1,0 +1,7 @@
+<article class="card">
+  <a class="card-visual" [routerLink]="['/detalle', product().id]" [attr.aria-label]="'Ver ' + product().name"><nudo-product-art [product]="product()" /></a>
+  <p class="eyebrow">{{product().category}}</p><h3><a [routerLink]="['/detalle', product().id]">{{product().name}}</a></h3>
+  <p class="card-size">{{product().size}}</p><p class="stock-status" [attr.aria-label]="product().stock ? product().stock + ' disponibles' : 'Sin existencias'">{{product().stock ? 'Disponibles: ' + product().stock : 'Sin existencias'}}</p>
+  <div class="card-bottom"><strong>{{money(product().price)}}</strong><a [routerLink]="['/detalle', product().id]" [attr.aria-label]="'Ver detalle de ' + product().name">Ver detalle ↗</a></div>
+  <button class="card-add" type="button" [attr.data-add]="product().id" [attr.aria-label]="'Agregar ' + product().name + ' al carrito'" [disabled]="!product().stock"><svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg><span>{{product().stock ? 'Agregar' : 'Agotado'}}</span></button>
+</article>

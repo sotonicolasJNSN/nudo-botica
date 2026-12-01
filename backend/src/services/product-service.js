@@ -29,8 +29,12 @@ function createProductService(repository) {
   return {
     list: () => repository.list(),
     get: async id => repository.get ? repository.get(id) : (await repository.list()).find(p => p.id === id),
-    create: product => repository.create(validate(product)),
-    update: (id, product) => repository.update(id, validate(product, id)),
+    create: (product, context) => {
+      const validated = validate(product);
+      if (context?.canWriteStock === false && validated.stock !== 0) throw bad('Tu sesión no puede asignar stock', 403);
+      return repository.create(validated, context);
+    },
+    update: (id, product, context) => repository.update(id, validate(product, id), context),
     remove: id => repository.remove(id),
     placeOrder: async order => {
       if (typeof repository.placeOrder !== 'function') throw bad('Descuento de inventario no configurado', 503);

@@ -1,0 +1,86 @@
+@let screen = state();
+<div class="container" [class.confirmation]="screen.type === 'ticket'">
+  @switch (screen.type) {
+    @case ('cart') {
+      <p class="eyebrow">Tu selección</p><h1 tabindex="-1">Carrito</h1>
+      @if (screen.items.length) {
+        <div class="layout"><div class="cart-items"><div class="cart-actions"><a class="back" routerLink="/productos">← Seguir explorando</a><button class="secondary empty-cart" type="button" data-empty-cart>Vaciar carrito</button></div>
+          @for (item of screen.items; track item.product.id) {
+            <article class="cart-row"><nudo-product-art [product]="item.product" /><div>
+              <h2><a [routerLink]="['/detalle', item.product.id]">{{item.product.name}}</a></h2>
+              <p>{{item.product.size}} · {{money(item.product.price)}} / unidad · {{item.product.stock}} disponibles</p>
+              <strong class="cart-price">{{money(item.product.price * item.quantity)}}</strong>
+              <div class="quantity">
+                <button class="secondary" data-change="-1" [attr.data-id]="item.product.id" [attr.aria-label]="'Restar una unidad de ' + item.product.name" [disabled]="item.quantity === 1">−</button>
+                <label class="sr-only" [for]="'quantity-' + item.product.id">Cantidad de {{item.product.name}}</label>
+                <input [id]="'quantity-' + item.product.id" type="number" min="1" [max]="maxQuantity(item.product)" step="1" [value]="item.quantity" [attr.data-quantity]="item.product.id">
+                <button class="secondary" data-change="1" [attr.data-id]="item.product.id" [attr.aria-label]="'Sumar una unidad de ' + item.product.name" [disabled]="item.quantity >= maxQuantity(item.product)">+</button>
+                <button class="remove" [attr.data-remove]="item.product.id" [attr.aria-label]="'Eliminar ' + item.product.name">Eliminar</button>
+              </div></div></article>
+          }
+        </div><aside class="panel" aria-label="Resumen del carrito"><h2><svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg>Tu ritual, listo.</h2><nudo-checkout-summary [items]="screen.items" [showItems]="false" /><a class="button" routerLink="/envio">Continuar a datos de compra/contacto →</a></aside></div>
+      } @else {
+        <div class="empty"><div class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#icon-cart"></use></svg></div><h2>Tu ritual está por empezar.</h2><p class="muted">Tu carrito está vacío. Explora nuestros esenciales y encuentra un momento para ti.</p><a class="button" routerLink="/productos">Explorar productos ↗</a></div>
+      }
+    }
+    @case ('contact') {
+      <nudo-checkout-steps [step]="1" /><p class="eyebrow">Tu pedido / 01</p><h1 tabindex="-1">Datos de compra/contacto</h1>
+      <p class="muted">Los campos con * son obligatorios.</p><p><strong>Contexto de la compra:</strong> Ecuador</p>
+      <div class="layout"><form id="shipping-form" novalidate><div id="form-error" class="form-error" role="alert"></div><div class="fields">
+        @for (field of fields; track field.name) {
+          <div class="field"><label [for]="'shipping-' + field.name">{{field.label}} <span aria-hidden="true">*</span></label>
+            <input [id]="'shipping-' + field.name" [name]="field.name" [type]="field.type" [attr.autocomplete]="field.autocomplete" maxlength="160" required [attr.aria-describedby]="'error-' + field.name" [value]="screen.buyer[field.name] || ''">
+            <span class="field-error" [id]="'error-' + field.name" aria-live="polite" aria-atomic="true"></span></div>
+        }
+        <div class="phone-fields wide"><div class="field phone-country-field"><label for="shipping-phoneCountry">País del celular / prefijo</label><span class="phone-country-control"><span id="shipping-phoneCountry-flag" class="phone-country-flag">{{screen.flag}}</span>
+          <select id="shipping-phoneCountry" name="phoneCountry" aria-describedby="error-phoneCountry">@for (country of screen.countries; track country.iso) {<option [value]="country.iso" [selected]="country.iso === screen.iso">{{country.name}}</option>}</select><span id="phone-prefix" class="phone-prefix">+{{screen.prefix}}</span></span><span class="field-error" id="error-phoneCountry" aria-live="polite" aria-atomic="true"></span></div>
+          <div class="field phone-number-field"><label for="shipping-mobile">Celular *</label><input id="shipping-mobile" name="mobile" type="tel" required inputmode="tel" autocomplete="tel-national" [maxLength]="screen.maximum" [value]="screen.buyer.mobile || ''" aria-describedby="error-mobile help-mobile"><span class="field-error" id="error-mobile" aria-live="polite" aria-atomic="true"></span></div>
+          <span class="field-help wide" id="help-mobile">Para Ecuador: máximo nueve dígitos, empezando en 9 y sin cero inicial. En otros países, hasta 15 dígitos contando el prefijo seleccionado.</span>
+        </div>
+      </div><div class="actions"><button type="submit">Continuar al pago →</button><a class="text-link" routerLink="/carrito">← Volver al carrito</a></div><p class="fine">Los datos de contacto se usan para este pedido y aparecen en su confirmación; no se guardan al recargar la página.</p></form>
+      <aside class="panel"><h2>Tu selección</h2><nudo-checkout-summary [items]="screen.items" /></aside></div>
+    }
+    @case ('payment') {
+      <nudo-checkout-steps [step]="2" /><p class="eyebrow">Tu pedido / 02</p><h1 tabindex="-1">Pago</h1>
+      <div class="layout"><div>
+        <section class="ticket-buyer" aria-labelledby="ticket-buyer-title"><h3 id="ticket-buyer-title">Datos del comprador</h3><dl><div><dt>Nombre</dt><dd>{{screen.buyer.firstName}} {{screen.buyer.firstSurname}}</dd></div><div><dt>Correo</dt><dd>{{screen.buyer.email}}</dd></div><div><dt>Celular</dt><dd>{{screen.flag}} {{screen.country}} +{{screen.prefix}} {{screen.buyer.mobile}}</dd></div></dl></section>
+        <a class="text-link" routerLink="/envio">← Editar contacto</a>
+        <form id="payment-form" novalidate><div id="form-error" class="form-error" role="alert"></div>
+          <fieldset class="checkout-options"><legend>Elige cómo pagar</legend><div class="segmented">
+            <label class="checkout-choice"><input type="radio" name="method" value="local" tabindex="0" [checked]="screen.method === 'local'"><span>Pagar y retirar en el local</span></label>
+            <label class="checkout-choice"><input type="radio" name="method" value="online" tabindex="0" [checked]="screen.method === 'online'"><span>Pago en línea</span></label>
+          </div></fieldset>
+          <p id="local-notice" [hidden]="screen.method !== 'local'">Pago pendiente en el local. Retira en 12 de Octubre y Veintimilla. No necesitas indicar un destino.</p>
+          <fieldset id="delivery-options" class="checkout-options" [hidden]="screen.method !== 'online'"><legend>Entrega del pedido</legend><div class="segmented">
+            <label class="checkout-choice"><input type="radio" name="delivery" value="home" tabindex="0" [checked]="screen.delivery === 'home'"><span>Enviar a casa</span></label>
+            <label class="checkout-choice"><input type="radio" name="delivery" value="pickup" tabindex="0" [checked]="screen.delivery === 'pickup'"><span>Retirar en el local</span></label>
+          </div></fieldset>
+          <div id="card-panel">@if (screen.method === 'online') {
+            <fieldset class="checkout-options"><legend>Pago en línea</legend><p class="fine">Simulación: no se realiza ningún cobro. No introduzcas datos reales de tarjeta.</p><div class="fields">
+              @for (field of cards; track field.name) {
+                <div class="field"><label [for]="'payment-' + field.name">{{field.label}} *</label><input [id]="'payment-' + field.name" [name]="field.name" type="text" required autocomplete="off" inputmode="numeric" [maxLength]="field.maxLength" [placeholder]="field.placeholder" [attr.aria-describedby]="'error-' + field.name"><span class="field-error" [id]="'error-' + field.name" aria-live="polite" aria-atomic="true"></span></div>
+              }
+            </div></fieldset>
+          }</div>
+          <div id="destination-panel">@if (screen.method === 'online' && screen.delivery === 'home') {
+            <fieldset class="checkout-options"><legend>Destino en Ecuador</legend><div class="fields">
+              @for (field of destinations; track field.name) {
+                <div class="field"><label [for]="'payment-' + field.name">{{field.label}}{{field.name === 'complement' ? '' : ' *'}}</label><input [id]="'payment-' + field.name" [name]="field.name" [attr.autocomplete]="field.autocomplete" [required]="field.name !== 'complement'" [attr.inputmode]="field.name === 'postal' ? 'numeric' : null" [attr.maxlength]="field.name === 'postal' ? null : 160" [value]="screen.destination[field.name]" [attr.aria-describedby]="'error-' + field.name + (field.name === 'postal' ? ' help-postal postal-rule' : '')"><span class="field-error" [id]="'error-' + field.name" aria-live="polite" aria-atomic="true"></span></div>
+              }
+            </div><p id="postal-rule" class="field-help">El código postal debe contener seis dígitos.</p><p id="help-postal" class="field-help">Consulte su Código Postal en: <a href="https://www.codigopostal.gob.ec/" target="_blank" rel="noopener">Código Postal Ecuador</a></p></fieldset>
+          }</div>
+        </form>
+      </div><aside class="panel"><h2>Resumen del pedido</h2><div id="payment-summary"><nudo-checkout-summary [items]="screen.items" [fee]="screen.fee" /></div><p id="fulfillment-summary">{{screen.fulfillment}}</p><button class="button" type="submit" form="payment-form" data-pay>{{screen.method === 'local' ? 'Continuar' : 'Finalizar pedido'}}</button><a class="text-link" routerLink="/carrito">Editar carrito</a></aside></div>
+    }
+    @case ('ticket') {
+      <nudo-checkout-steps [step]="3" /><div class="success-mark" aria-hidden="true">✓</div><p class="eyebrow">Tu pedido / 03</p><h1 tabindex="-1">{{screen.title}}</h1>
+      <p class="confirmation-encouragement">Gracias por elegir NUDO. Sigue explorando y encuentra más esenciales para tu rutina.</p><p class="checkout-disclosure"><strong>{{screen.paymentStatus}}</strong></p><p class="checkout-disclosure">El inventario se actualizó para las cantidades de este pedido.</p>
+      <div class="panel ticket-panel"><h2>Resumen del pedido</h2><p class="verification-code"><span>Código de verificación</span><strong>{{screen.reference}}</strong></p><nudo-checkout-summary [items]="screen.items" [fee]="screen.fee" /><p>{{screen.fulfillment}}</p>
+        <section class="ticket-buyer" aria-labelledby="ticket-buyer-title"><h3 id="ticket-buyer-title">Datos del comprador</h3><dl><div><dt>Nombre</dt><dd>{{screen.buyer.firstName}} {{screen.buyer.firstSurname}}</dd></div><div><dt>Correo</dt><dd>{{screen.buyer.email}}</dd></div><div><dt>Celular</dt><dd>{{screen.flag}} {{screen.country}} +{{screen.prefix}} {{screen.buyer.mobile}}</dd></div></dl></section>
+        @if (screen.destination; as destination) {
+          <section class="ticket-address" aria-labelledby="ticket-address-title"><h3 id="ticket-address-title">Dirección de entrega</h3><address>{{destination.address}}<br>@if (destination.complement) {<span>{{destination.complement}}</span><br>}{{destination.city}} · CP {{destination.postal}}</address></section><p>Envío a casa · Cargo de envío: {{money(screen.fee)}}</p>
+        }
+      </div><div class="actions"><a class="button" routerLink="/productos">Seguir explorando ↗</a><a class="text-link" routerLink="/inicio">Volver al inicio</a></div>
+    }
+  }
+</div>

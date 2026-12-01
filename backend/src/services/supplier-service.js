@@ -11,9 +11,15 @@ function createSupplierService(repository) {
       if (!name || name.length > 120) throw invalid('Nombre de proveedor inválido');
       return repository.create(name);
     },
-    saveProduct(body, id, responsible) {
+    saveProduct(body, id, context) {
       if (typeof body?.supplierId !== 'string' || !body.supplierId || body.supplierId.length > 80) throw invalid('Selecciona un proveedor');
-      return repository.saveProduct(validate(body.product, id), body.supplierId, !id, responsible);
+      const product = validate(body.product, id);
+      if (!id && context?.canWriteStock === false && product.stock !== 0) {
+        const error = invalid('Tu sesión no puede asignar stock');
+        error.status = 403;
+        throw error;
+      }
+      return repository.saveProduct(product, body.supplierId, !id, context?.responsible);
     }
   };
 }
