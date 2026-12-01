@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     autoDeployTrigger: checksPass
-    buildCommand: npm ci --prefix backend && npm run prisma:generate --prefix backend
+    buildCommand: npm ci --prefix backend && npm run prisma:generate --prefix backend && npm ci --prefix frontend/angular && npm run build --prefix frontend/angular
     startCommand: npm start --prefix backend
     envVars:
       - key: NODE_VERSION

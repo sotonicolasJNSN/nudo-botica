@@ -31,5 +31,28 @@ model ProductSupplier {
 model AdminUser {
   username     String @id
   passwordHash String @map("password_hash")
+  roles AdminUserRole[]
+
   @@map("admin_users")
+}
+
+
+model AdminRole {
+  id          String          @id
+  name        String          @unique
+  permissions String[]
+  users       AdminUserRole[]
+
+  @@map("admin_roles")
+}
+
+model AdminUserRole {
+  username String
+  roleId   String    @map("role_id")
+  user     AdminUser @relation(fields: [username], references: [username], onDelete: Cascade)
+  role     AdminRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([username, roleId])
+  @@index([roleId])
+  @@map("admin_user_roles")
 }

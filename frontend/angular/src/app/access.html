@@ -1,0 +1,36 @@
+<section aria-labelledby="access-title">
+  <h2 id="access-title">Usuarios y roles</h2>
+  <p class="admin-feedback" role="status">{{message()}}</p>
+  <div class="fields">
+    <form [formGroup]="userForm" (ngSubmit)="createUser()" class="admin-login">
+      <h3>Nuevo usuario</h3>
+      <label for="new-username">Usuario</label><input id="new-username" formControlName="username" required maxlength="80">
+      <label for="new-password">Contraseña</label><input id="new-password" type="password" autocomplete="new-password" formControlName="password" required minlength="14" maxlength="500">
+      <button type="submit">Crear usuario</button>
+    </form>
+    <form [formGroup]="roleForm" (ngSubmit)="createRole()" class="admin-login">
+      <h3>Nuevo rol</h3>
+      <label for="role-name">Nombre</label><input id="role-name" formControlName="name" required maxlength="100">
+      <fieldset><legend>Permisos</legend>
+        <label><input type="checkbox" formControlName="catalog"> Catálogo y proveedores</label>
+        <label><input type="checkbox" formControlName="inventory"> Kardex e ingresos</label>
+        <label><input type="checkbox" formControlName="users"> Usuarios y roles</label>
+      </fieldset>
+      <button type="submit">Crear rol</button>
+    </form>
+  </div>
+  <form (submit)="$event.preventDefault(); assign()" class="admin-login">
+    <h3>Asignación de roles</h3>
+    <label for="assignment-user">Usuario</label>
+    <select id="assignment-user" [value]="username()" (change)="select($any($event.target).value)">
+      <option value="">Selecciona un usuario</option>
+      @for (user of users(); track user.username) {<option [value]="user.username">{{user.username}}</option>}
+    </select>
+    <fieldset [disabled]="!username()"><legend>Roles asignados</legend>
+      @for (role of roles(); track role.id) {
+        <label><input type="checkbox" [checked]="selection().includes(role.id)" (change)="toggle(role.id, $any($event.target).checked)"> {{role.name}}</label>
+      }
+    </fieldset>
+    <button type="submit" [disabled]="!username()">Guardar roles</button>
+  </form>
+</section>

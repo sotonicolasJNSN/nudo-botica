@@ -1,0 +1,32 @@
+databases:
+  - name: nudo-angular-preview-db
+    databaseName: nudo_preview
+    region: oregon
+    plan: free
+    ipAllowList: []
+services:
+  - type: web
+    name: nudo-botica-angular-pruebas
+    runtime: node
+    region: oregon
+    plan: free
+    branch: migracion-angular
+    autoDeployTrigger: off
+    buildCommand: npm ci --prefix backend && npm run prisma:generate --prefix backend && npm ci --prefix frontend/angular && npm run build --prefix frontend/angular
+    startCommand: node backend/prisma/prepare-preview.js && npm start --prefix backend
+    healthCheckPath: /api/products?limit=1
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: HOST
+        value: 0.0.0.0
+      - key: CATALOG_SOURCE
+        value: prisma
+      - key: NUDO_PREVIEW
+        value: '1'
+      - key: DATABASE_URL
+        fromDatabase:
+          name: nudo-angular-preview-db
+          property: connectionString
+      - key: ADMIN_PASSWORD
+        generateValue: true

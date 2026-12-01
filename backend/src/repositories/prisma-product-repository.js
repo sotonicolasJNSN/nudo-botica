@@ -42,15 +42,18 @@ function createPrismaProductRepository(prisma) {
         throw mapInventoryError(error);
       }
     },
-    async listInventoryMovements({ productId, limit, offset }) {
+    async listInventoryMovements({ productId, limit, offset, from = null, to = null, type = null }) {
       try {
         return await prisma.$queryRaw`
           SELECT id::text AS id, product_id AS "productId", product_name AS "productName",
                  movement_type AS "movementType", quantity::integer AS quantity,
                  stock_before::integer AS "stockBefore", stock_after::integer AS "stockAfter",
-                 reference, notes, created_at AS "createdAt"
-          FROM public.nudo_inventory_movements
+                 reference, notes, to_jsonb(movement)->>'responsible' AS responsible, created_at AS "createdAt"
+          FROM public.nudo_inventory_movements AS movement
           WHERE (${productId}::text IS NULL OR product_id = ${productId})
+            AND (${from}::timestamptz IS NULL OR created_at >= ${from}::timestamptz)
+            AND (${to}::timestamptz IS NULL OR created_at < ${to}::timestamptz)
+            AND (${type}::text IS NULL OR movement_type = ${type})
           ORDER BY created_at DESC, id DESC
           LIMIT ${limit} OFFSET ${offset}
         `;
@@ -58,17 +61,38 @@ function createPrismaProductRepository(prisma) {
         throw mapInventoryError(error);
       }
     },
-    async receiveStock(receipt) {
-      try {
-        const rows = await prisma.$queryRaw`
+    async receiveStock(receipt, responsible) {
+      const receive = async client => {
+        const rows = await client.$queryRaw`
           SELECT public.nudo_receive_stock(
-            ${receipt.reference}::text,
-            ${JSON.stringify(receipt.items)}::jsonb,
-            ${receipt.notes}::text
+            ${receipt.reference}::text, ${JSON.stringify(receipt.items)}::jsonb, ${receipt.notes}::text
           ) AS result
         `;
         return rows[0]?.result;
+      };
+      try {
+        if (!responsible || !prisma.$transaction) return await receive(prisma);
+        return await prisma.$transaction(async tx => {
+          await tx.$queryRaw`SELECT set_config('nudo.inventory_responsible', ${responsible}, true)`;
+          return receive(tx);
+        });
+      } catch (error) { throw mapInventoryError(error); }
+    },
+    async adjustStock(adjustment) {
+      try {
+        const rows = await prisma.$queryRaw`SELECT public.nudo_adjust_stock(
+          ${adjustment.reference}, ${adjustment.productId}, ${adjustment.expectedStock}::integer,
+          ${adjustment.stock}::integer, ${adjustment.notes}, ${adjustment.responsible}
+        ) AS result`;
+        return rows[0]?.result;
       } catch (error) {
+        const detail = String(error.meta?.message || error.message);
+        if (detail.includes('STALE_ADJUSTMENT_STOCK')) {
+          throw Object.assign(new Error('El stock cambió. Actualiza la lista antes de ajustar.'), {status: 409});
+        }
+        if (detail.includes('ADJUSTMENT_REFERENCE_REUSED')) {
+          throw Object.assign(new Error('La referencia ya se usó para otro ajuste.'), {status: 409});
+        }
         throw mapInventoryError(error);
       }
     }

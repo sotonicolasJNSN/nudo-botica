@@ -21,12 +21,19 @@ function createSupplierRepository(prisma) {
         return true;
       });
     },
-    async saveProduct(product, supplierId, isNew) {
+    async saveProduct(product, supplierId, isNew, responsible) {
       try {
         return await prisma.$transaction(async tx => {
           const supplier = await tx.supplier.findUnique({ where: { id: supplierId } });
           if (!supplier) { const e = Error('Proveedor no encontrado'); e.status = 400; throw e; }
-          if (isNew) {
+          if (responsible && tx.$queryRaw) {
+          await tx.$queryRaw`SELECT set_config('nudo.inventory_responsible', ${responsible}, true)`;
+          if (!isNew) {
+            const rows = await tx.$queryRaw`SELECT data FROM products WHERE id = ${product.id} FOR UPDATE`;
+            if (rows.length) product = { ...product, stock: rows[0].data.stock ?? 0 };
+          }
+        }
+        if (isNew) {
             const last = await tx.product.aggregate({ _max: { position: true } });
             await tx.product.create({ data: { id: product.id, position: (last._max.position ?? -1) + 1, data: product } });
           } else {

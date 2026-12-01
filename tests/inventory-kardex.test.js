@@ -87,7 +87,7 @@ test('Prisma repository reads the ledger and calls the purchase RPC with bound v
   assert.deepEqual(await repository.listInventoryMovements({ productId: 'shampoo', limit: 20, offset: 0 }), [movement]);
   assert.deepEqual(await repository.receiveStock(receipt), { reference: receipt.reference, stock: [{ id: 'shampoo', stock: 12 }] });
   assert.match(calls[0].sql, /FROM public\.nudo_inventory_movements/);
-  assert.deepEqual(calls[0].values, ['shampoo', 'shampoo', 20, 0]);
+  assert.deepEqual(calls[0].values, ['shampoo', 'shampoo', null, null, null, null, null, null, 20, 0]);
   assert.match(calls[1].sql, /public\.nudo_receive_stock/);
   assert.deepEqual(calls[1].values, [receipt.reference, JSON.stringify(receipt.items), receipt.notes]);
 });

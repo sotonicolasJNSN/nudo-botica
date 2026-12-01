@@ -33,7 +33,22 @@ function validateMovementQuery(query) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isSafeInteger(offset) || offset < 0) {
     throw bad('Paginación del kardex inválida');
   }
-  return { productId: productId || null, limit, offset };
+  const filters = { productId: productId || null, limit, offset };
+  for (const field of ['from', 'to']) {
+    if (query[field] === undefined) continue;
+    const value = query[field];
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw bad('Fecha inválida');
+    const date = new Date(value + 'T00:00:00-05:00');
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) throw bad('Fecha inválida');
+    if (field === 'to') date.setUTCDate(date.getUTCDate() + 1);
+    filters[field] = date;
+  }
+  if (filters.from && filters.to && filters.from >= filters.to) throw bad('Rango de fechas inválido');
+  if (query.type !== undefined) {
+    if (!['purchase', 'sale', 'adjustment'].includes(query.type)) throw bad('Tipo de movimiento inválido');
+    filters.type = query.type;
+  }
+  return filters;
 }
 
 function createInventoryService(repository) {
@@ -42,9 +57,20 @@ function createInventoryService(repository) {
       if (typeof repository.listInventoryMovements !== 'function') throw bad('Kardex no configurado', 503);
       return repository.listInventoryMovements(validateMovementQuery(query));
     },
-    receiveStock(receipt) {
+    adjustStock(body, responsible) {
+      if (typeof repository.adjustStock !== 'function') throw bad('Ajustes no configurados', 503);
+      const { reference, productId, expectedStock, stock, notes } = body || {};
+      if (typeof reference !== 'string' || !/^AJUSTE-[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(reference) ||
+          typeof productId !== 'string' || productId.length > 80 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(productId) ||
+          ![expectedStock, stock].every(value => Number.isInteger(value) && value >= 0 && value <= 1000000000) ||
+          expectedStock === stock || typeof notes !== 'string' || !notes.trim() || notes.length > 500) {
+        throw bad('Ajuste inválido');
+      }
+      return repository.adjustStock({ reference, productId, expectedStock, stock, notes: notes.trim(), responsible });
+    },
+    receiveStock(receipt, responsible) {
       if (typeof repository.receiveStock !== 'function') throw bad('Registro de compras no configurado', 503);
-      return repository.receiveStock(validateReceipt(receipt));
+      return repository.receiveStock(validateReceipt(receipt), responsible);
     }
   };
 }

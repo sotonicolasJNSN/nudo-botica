@@ -42,13 +42,17 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/angular/package-lock.json
       - run: npm ci
       - run: npm run prisma:validate && npm run prisma:lab:validate
       - run: npm run prisma:generate && npm run prisma:lab:generate
       - run: npx prisma migrate deploy --schema prisma/schema.prisma
       - run: npx prisma migrate deploy --schema prisma-lab/schema.prisma
       - run: npm test
+      - run: npm ci --prefix ../frontend/angular
+      - run: npm run build --prefix ../frontend/angular
 
   deploy:
     needs: test

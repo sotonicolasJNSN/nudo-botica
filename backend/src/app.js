@@ -3,6 +3,7 @@ const { randomBytes, randomUUID, timingSafeEqual } = require('node:crypto');
 const http = require('node:http');
 const path = require('node:path');
 const express = require('express');
+const { permissions } = require('./repositories/access-repository');
 const { createProductService } = require('./services/product-service');
 const { createProductController } = require('./controllers/product-controller');
 const { createInventoryService } = require('./services/inventory-service');
@@ -10,7 +11,7 @@ const { createInventoryController } = require('./controllers/inventory-controlle
 const { createSupplierService } = require('./services/supplier-service');
 const { createSupplierController } = require('./controllers/supplier-controller');
 
-function createApp(repository, { frontendOrigin, adminPassword = process.env.ADMIN_PASSWORD, adminUsers, suppliers } = {}) {
+function createApp(repository, { frontendOrigin, adminPassword = process.env.ADMIN_PASSWORD, adminUsers, suppliers, access } = {}) {
   const app = express();
   const controller = createProductController(createProductService(repository));
   const inventory = createInventoryController(createInventoryService(repository));
@@ -49,26 +50,52 @@ function createApp(repository, { frontendOrigin, adminPassword = process.env.ADM
     if (!valid) return res.status(401).json({ error: 'Credenciales inválidas o administración no configurada' });
     attempts.delete(req.ip);
     const token = randomBytes(32).toString('hex');
-    sessions.set(token, now + 60 * 60 * 1000);
-    res.json({ token, expiresIn: 3600 });
+    const username = req.body?.username || null;
+    const grants = access && username ? await access.permissionsFor(username) : permissions;
+    sessions.set(token, { username, expiry: now + 60 * 60 * 1000 });
+    res.json({ token, expiresIn: 3600, ...(access && { permissions: grants }) });
     } catch (error) { next(error); }
   });
   function authorize(req, res, next) {
     const token = /^Bearer ([0-9a-f]{64})$/.exec(req.get('Authorization') || '')?.[1];
-    const expiry = sessions.get(token);
-    if (!expiry || expiry <= Date.now()) { sessions.delete(token); return res.status(401).json({ error: 'Sesión requerida o vencida' }); }
-    req.sessionToken = token; next();
+    const session = sessions.get(token);
+    if (!session || session.expiry <= Date.now()) { sessions.delete(token); return res.status(401).json({ error: 'Sesión requerida o vencida' }); }
+    req.sessionToken = token; req.adminUsername = session.username; next();
   }
   app.delete('/api/session', authorize, (req, res) => { sessions.delete(req.sessionToken); res.status(204).end(); });
   const asyncRoute = fn => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
+  const requirePermission = (...required) => async (req, res, next) => {
+    try {
+      const grants = access && req.adminUsername ? await access.permissionsFor(req.adminUsername) : permissions;
+      if (!required.some(permission => grants.includes(permission))) {
+        return res.status(403).json({ error: 'Tu sesión no tiene permiso para esta operación' });
+      }
+      next();
+    } catch (error) { next(error); }
+  };
+  const catalogWrite = requirePermission('catalog');
+  const inventoryAccess = requirePermission('inventory');
+  const manageAccess = requirePermission('users');
+  if (access) {
+    app.get('/api/admin/access', authorize, manageAccess, asyncRoute(async (req, res) => res.json(await access.list())));
+    app.post('/api/admin/users', authorize, manageAccess, asyncRoute(async (req, res) => {
+      res.status(201).json(await access.createUser(req.body));
+    }));
+    app.post('/api/admin/roles', authorize, manageAccess, asyncRoute(async (req, res) => {
+      res.status(201).json(await access.createRole(req.body));
+    }));
+    app.put('/api/admin/users/:username/roles', authorize, manageAccess, asyncRoute(async (req, res) => {
+      res.json(await access.assign(req.params.username, req.body?.roleIds));
+    }));
+  }
   if (suppliers) {
     const admin = createSupplierController(createSupplierService(suppliers));
-    app.get('/api/suppliers', authorize, asyncRoute(admin.list));
-    app.post('/api/suppliers', authorize, asyncRoute(admin.create));
-    app.delete('/api/suppliers/:id', authorize, asyncRoute(admin.remove));
-    app.get('/api/product-suppliers', authorize, asyncRoute(admin.links));
-    app.post('/api/admin/products', authorize, asyncRoute(admin.createProduct));
-    app.put('/api/admin/products/:id', authorize, asyncRoute(admin.updateProduct));
+    app.get('/api/suppliers', authorize, catalogWrite, asyncRoute(admin.list));
+    app.post('/api/suppliers', authorize, catalogWrite, asyncRoute(admin.create));
+    app.delete('/api/suppliers/:id', authorize, catalogWrite, asyncRoute(admin.remove));
+    app.get('/api/product-suppliers', authorize, catalogWrite, asyncRoute(admin.links));
+    app.post('/api/admin/products', authorize, catalogWrite, asyncRoute(admin.createProduct));
+    app.put('/api/admin/products/:id', authorize, catalogWrite, asyncRoute(admin.updateProduct));
   }
   app.post('/api/orders', (req, res, next) => {
     const now = Date.now();
@@ -78,18 +105,21 @@ function createApp(repository, { frontendOrigin, adminPassword = process.env.ADM
     orderAttempts.set(req.ip, attempt);
     next();
   }, asyncRoute(controller.placeOrder));
-  app.get('/api/admin/inventory-movements', authorize, asyncRoute(inventory.listMovements));
-  app.post('/api/admin/inventory-receipts', authorize, asyncRoute(inventory.receiveStock));
+  app.get('/api/admin/inventory-movements', authorize, inventoryAccess, asyncRoute(inventory.listMovements));
+  app.post('/api/admin/inventory-adjustments', authorize, inventoryAccess, asyncRoute(inventory.adjustStock));
+  app.post('/api/admin/inventory-receipts', authorize, inventoryAccess, asyncRoute(inventory.receiveStock));
   for (const base of ['/api/products', '/api/v1/products']) {
     const router = express.Router();
     router.get('/', asyncRoute(controller.list));
     router.get('/:id', asyncRoute(controller.get));
-    router.post('/', authorize, asyncRoute(controller.create));
-    router.put('/:id', authorize, asyncRoute(controller.update));
-    router.delete('/:id', authorize, asyncRoute(controller.remove));
+    router.post('/', authorize, catalogWrite, asyncRoute(controller.create));
+    router.put('/:id', authorize, catalogWrite, asyncRoute(controller.update));
+    router.delete('/:id', authorize, catalogWrite, asyncRoute(controller.remove));
     app.use(base, router);
   }
   app.use('/api', (req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
+  app.use('/angular', express.static(path.resolve(__dirname, '../../frontend/angular/dist/nudo/browser')),
+    (req, res) => res.sendStatus(404));
   app.use(express.static(path.resolve(__dirname, '../../frontend'), { index: 'index.html' }));
   app.use((req, res) => res.status(404).send('No encontrado'));
   app.use((err, req, res, next) => {

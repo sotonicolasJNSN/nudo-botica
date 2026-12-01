@@ -1,0 +1,115 @@
+<main class="container admin">
+  <p><a routerLink="/inicio">← Volver a la tienda</a></p>
+  <p class="eyebrow">NUDO / GESTIÓN</p><h1>Administración de productos y proveedores</h1>
+  <p>Gestiona el catálogo de la base conectada. La sesión dura una hora.</p>
+  <p id="admin-status" class="admin-status" role="status" aria-live="polite">{{status()}}</p>
+  <form [hidden]="token()" [formGroup]="credentials" (ngSubmit)="login()" id="login" class="admin-login">
+    <label for="username">Usuario</label>
+    <input id="username" formControlName="username" autocomplete="username">
+    <label for="password">Contraseña de administración</label>
+    <input id="password" formControlName="password" type="password" autocomplete="current-password" required>
+    <button>Iniciar sesión</button>
+  </form>
+  <section id="panel" [hidden]="!token()" aria-label="Editor de productos">
+    <div class="admin-actions"><button [hidden]="!permissions().includes('catalog')" type="button" id="new" (click)="choose('')">Nuevo producto</button><button class="secondary" type="button" id="refresh" (click)="refresh()">Actualizar lista</button><button class="secondary" type="button" id="logout" (click)="logout()">Cerrar sesión</button></div>
+    @if (token() && permissions().includes('catalog')) {
+    <section aria-labelledby="suppliers-title">
+      <h2 id="suppliers-title">Proveedores</h2>
+      <p>Consulta los proveedores y agrega uno nuevo por nombre.</p>
+      <ul id="supplier-list">@for (supplier of suppliers(); track supplier.id) {<li>{{supplier.name}}</li>}</ul>
+      <label for="supplier-to-delete">Selecciona un proveedor para eliminar</label>
+      <select id="supplier-to-delete" #supplierToDelete><option value="">Selecciona un proveedor</option>@for (supplier of suppliers(); track supplier.id) {<option [value]="supplier.id">{{supplier.name}}</option>}</select>
+      <button type="button" id="delete-supplier" (click)="removeSupplier(supplierToDelete.value)" class="secondary">Eliminar proveedor</button>
+      <p id="supplier-delete-message" class="admin-feedback" role="status" aria-live="polite">{{supplierDeleteMessage()}}</p>
+      <form [formGroup]="supplierForm" (ngSubmit)="addSupplier()" id="supplier-form" class="admin-login">
+        <label for="supplier-name">Nombre del proveedor</label>
+        <input id="supplier-name" formControlName="name" required maxlength="120">
+        <button type="submit">Agregar proveedor</button>
+        <p id="supplier-add-message" class="admin-feedback" role="status" aria-live="polite">{{supplierAddMessage()}}</p>
+      </form>
+    </section>
+    <h2>Productos</h2>
+    <label for="products">Selecciona un producto</label><select id="products" [value]="selected()" (change)="choose($any($event.target).value)"><option value="">Nuevo producto</option>@for (product of products(); track product.id) {<option [value]="product.id">{{product.name}} ({{product.id}})</option>}</select>
+    <form id="editor" [formGroup]="productForm" (ngSubmit)="saveProduct()">
+      <h2>Datos del producto</h2>
+      <div class="fields">
+        <div class="field wide"><label for="supplier">Proveedor</label><select id="supplier" formControlName="supplier" required><option value="">Selecciona un proveedor</option>@for (supplier of suppliers(); track supplier.id) {<option [value]="supplier.id">{{supplier.name}}</option>}</select></div>
+        <div class="field"><label for="product-name">Nombre</label><input id="product-name" #productName formControlName="name" required maxlength="500"></div>
+        <div class="field"><label for="product-category">Categoría</label><select id="product-category" formControlName="category" required><option value="">Selecciona una categoría</option><option value="Paquete de 12">Paquete de 12</option><option value="Paquete de 24">Paquete de 24</option>@if (originalCategory(); as category) {<option [value]="category">{{category}} (actual)</option>}</select></div>
+        <div class="field"><label for="product-size">Presentación</label><input id="product-size" formControlName="size" placeholder="250 ml" required maxlength="500"></div>
+        <div class="field"><label for="product-price">Precio en dólares</label><input id="product-price" formControlName="price" type="number" min="0" max="100000" step="0.01" placeholder="12.50" required></div>
+        <div class="field"><label for="product-stock">Stock disponible</label><input id="product-stock" [readOnly]="!!selected()" formControlName="stock" type="number" min="0" max="1000000000" step="1" required></div>
+        <div class="field wide"><label for="product-description">Descripción</label><textarea id="product-description" formControlName="description" rows="3" required maxlength="500"></textarea></div>
+        <div class="field wide"><label for="product-benefits">Beneficios, uno por línea</label><textarea id="product-benefits" formControlName="benefits" rows="3"></textarea></div>
+        <div class="field wide"><label for="product-collections">Colecciones, separadas por comas</label><input id="product-collections" formControlName="collections" placeholder="diario, shampoos"></div>
+      </div>
+      <div class="admin-actions"><button type="submit">Guardar producto</button><button class="secondary" type="button" id="delete" [disabled]="!selected()" (click)="removeProduct()">Eliminar producto</button></div>
+      <p id="product-message" class="admin-feedback" role="status" aria-live="polite">{{productMessage()}}</p>
+    </form>
+    }
+    @if (token() && permissions().includes('inventory')) {
+    <section class="kardex" aria-labelledby="kardex-title">
+      <h2 id="kardex-title">Kardex de inventario</h2>
+      <p>Entradas, ventas confirmadas y ajustes con saldo antes y después. Se muestran hasta los 100 movimientos más recientes.</p>
+      <p id="kardex-status" class="admin-feedback" role="status" aria-live="polite">{{kardexStatus()}}</p>
+      <div class="fields">
+        <div class="field">
+          <label for="kardex-product">Filtrar por producto</label>
+          <select id="kardex-product" [value]="kardexProduct()" (change)="filterKardex($any($event.target).value)"><option value="">Todos los productos</option>@for (product of products(); track product.id) {<option [value]="product.id">{{product.name}} ({{product.id}})</option>}</select>
+        </div>
+        <div class="field kardex-action">
+          <button type="button" class="secondary" id="refresh-kardex" (click)="kardex()">Actualizar kardex</button>
+        </div>
+      </div>
+      <form [formGroup]="filters" (ngSubmit)="kardex()" class="fields">
+        <div class="field"><label for="kardex-from">Desde</label><input id="kardex-from" type="date" formControlName="from"></div>
+        <div class="field"><label for="kardex-to">Hasta</label><input id="kardex-to" type="date" formControlName="to"></div>
+        <div class="field"><label for="kardex-type">Tipo</label><select id="kardex-type" formControlName="type">
+          <option value="">Todos</option><option value="purchase">Compra / ingreso</option><option value="sale">Venta</option><option value="adjustment">Ajuste</option>
+        </select></div>
+        <button type="submit" class="secondary">Aplicar filtros</button>
+      </form>
+      <dl class="kardex-summary" aria-label="Resumen de los movimientos mostrados">
+        <div><dt>Compras / ingresos</dt><dd id="kardex-purchases">{{totals().purchases}}</dd></div>
+        <div><dt>Ventas</dt><dd id="kardex-sales">{{totals().sales}}</dd></div>
+        <div><dt>Ajustes</dt><dd id="kardex-adjustments">{{totals().adjustments}}</dd></div>
+      </dl>
+      <form [formGroup]="receipt" (ngSubmit)="receive()" id="inventory-receipt-form" class="admin-login inventory-receipt">
+        <h3>Registrar compra o ingreso</h3>
+        <label for="receipt-product">Producto</label>
+        <select id="receipt-product" formControlName="productId" required><option value="">Selecciona un producto</option>@for (product of products(); track product.id) {<option [value]="product.id">{{product.name}} ({{product.id}})</option>}</select>
+        <label for="receipt-quantity">Unidades recibidas</label>
+        <input id="receipt-quantity" formControlName="quantity" type="number" min="1" max="1000000000" step="1" required>
+        <label for="receipt-notes">Referencia u observación</label>
+        <input id="receipt-notes" formControlName="notes" maxlength="500" placeholder="Opcional">
+        <button type="submit" [disabled]="receiptBusy()">Registrar ingreso</button>
+      </form>
+      <form [formGroup]="adjustment" (ngSubmit)="adjust()" class="admin-login inventory-receipt">
+        <h3>Ajustar existencias</h3>
+        <label for="adjust-product">Producto</label><select id="adjust-product" formControlName="productId" required>
+          <option value="">Selecciona un producto</option>
+          @for (product of products(); track product.id) {<option [value]="product.id">{{product.name}} · {{product.stock ?? 0}} disponibles</option>}
+        </select>
+        <label for="adjust-stock">Stock resultante</label><input id="adjust-stock" type="number" min="0" max="1000000000" step="1" formControlName="stock" required>
+        <label for="adjust-notes">Motivo</label><input id="adjust-notes" formControlName="notes" required maxlength="500">
+        <button type="submit" [disabled]="adjustmentBusy()">Registrar ajuste</button>
+      </form>
+      <div class="kardex-table-wrap">
+        <table class="kardex-table">
+          <thead><tr><th>Fecha</th><th>Producto</th><th>Movimiento</th><th>Cantidad</th><th>Saldo anterior</th><th>Saldo nuevo</th><th>Responsable</th><th>Referencia / nota</th></tr></thead>
+          <tbody id="kardex-rows">
+            @for (movement of movements(); track $index) {
+              <tr><td>{{formatDate(movement.createdAt)}}</td><td>{{movement.productName}}</td>
+                <td [class]="'kardex-type-' + movement.movementType">{{typeLabel[movement.movementType]}}</td>
+                <td>{{movement.stockAfter >= movement.stockBefore ? '+' : '−'}}{{movement.quantity}}</td>
+                <td>{{movement.stockBefore}}</td><td>{{movement.stockAfter}}</td>
+                <td>{{movement.responsible || "—"}}</td><td>{{movement.reference}}{{movement.reference && movement.notes ? ' · ' : ''}}{{movement.notes}}</td></tr>
+            } @empty {<tr><td colspan="8" class="kardex-empty">Aún no hay movimientos de inventario.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    }
+    @if (token() && permissions().includes('users')) { <app-access [token]="token()" /> }
+  </section>
+</main>

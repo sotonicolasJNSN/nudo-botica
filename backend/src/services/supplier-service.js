@@ -11,9 +11,9 @@ function createSupplierService(repository) {
       if (!name || name.length > 120) throw invalid('Nombre de proveedor inválido');
       return repository.create(name);
     },
-    saveProduct(body, id) {
+    saveProduct(body, id, responsible) {
       if (typeof body?.supplierId !== 'string' || !body.supplierId || body.supplierId.length > 80) throw invalid('Selecciona un proveedor');
-      return repository.saveProduct(validate(body.product, id), body.supplierId, !id);
+      return repository.saveProduct(validate(body.product, id), body.supplierId, !id, responsible);
     }
   };
 }
