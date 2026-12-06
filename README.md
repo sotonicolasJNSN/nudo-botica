@@ -8,7 +8,7 @@ Aplicación de catálogo y administración de productos de una botica. El proyec
 | --- | --- | --- |
 | Repositorio | [github.com/sotonicolasJNSN/nudo-botica](https://github.com/sotonicolasJNSN/nudo-botica) | Código, documentación e historial. |
 | Tienda | [NUDO Botica en GitHub Pages](https://sotonicolasjnsn.github.io/nudo-botica/) | Interfaz pública. |
-| Panel administrativo | [Panel de administración](https://sotonicolasjnsn.github.io/nudo-botica/frontend/admin.html) | Gestión de productos; requiere contraseña y sesión. |
+| Panel administrativo | [Panel Angular](https://sotonicolasjnsn.github.io/nudo-botica/admin/) | Panel Angular; requiere cuenta administrativa y sesión. |
 | Backend | [Servicio en Render](https://nudo-botica.onrender.com/) | Servidor Node.js de la aplicación. |
 | API de catálogo | [GET /api/products](https://nudo-botica.onrender.com/api/products) | Catálogo público en JSON. |
 | API versionada | [GET /api/v1/products](https://nudo-botica.onrender.com/api/v1/products) | Las mismas operaciones bajo la ruta versionada. |
@@ -33,7 +33,7 @@ Navegador: tienda / panel administrativo
                                PostgreSQL en Supabase
 ```
 
-El frontend publicado en GitHub Pages consulta al backend; `frontend/app-config.js` define la dirección de la API. El servidor recibe la petición, el **controlador** prepara la respuesta HTTP, el **servicio** aplica validaciones y el **repositorio** realiza el acceso a datos. Esta separación por capas y el patrón repositorio permiten cambiar el mecanismo de persistencia sin cambiar las rutas públicas.
+El storefront estático publicado en GitHub Pages y el panel Angular consultan el backend de Render. `frontend/app-config.js` configura la API del storefront; el panel Angular selecciona Render en GitHub Pages. El servidor recibe la petición, el **controlador** prepara la respuesta HTTP, el **servicio** aplica validaciones y el **repositorio** realiza el acceso a datos. Esta separación por capas y el patrón repositorio permiten cambiar el mecanismo de persistencia sin cambiar las rutas públicas.
 
 Con `CATALOG_SOURCE=prisma`, el repositorio utiliza Prisma Client para consultar PostgreSQL. También hay proveedores alternativos: `postgres`, con la biblioteca `pg`, y `supabase`, mediante la Data API. **Supabase es la plataforma donde se aloja PostgreSQL; Prisma es la herramienta de acceso**, no otra base de datos. La configuración versionada de Render selecciona Prisma.
 

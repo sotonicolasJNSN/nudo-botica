@@ -31,7 +31,7 @@ const backendPackage = JSON.parse(fs.readFileSync(path.join(__dirname, '../backe
 test('Render uses backend npm scripts and leaves credentials unset in source control', () => {
   assert.match(renderConfig, /name: nudo-botica/);
   assert.match(renderConfig, /autoDeployTrigger: checksPass/);
-  assert.match(renderConfig, /buildCommand: npm ci --prefix backend && npm run prisma:generate --prefix backend/);
+  assert.match(renderConfig, /buildCommand: npm ci --prefix frontend-angular && npm run build --prefix frontend-angular && npm ci --prefix backend && npm run prisma:generate --prefix backend/);
   assert.match(renderConfig, /startCommand: npm start --prefix backend/);
   assert.match(renderConfig, /key: CATALOG_SOURCE\r?\n\s+value: prisma/);
   for (const key of ['DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_SECRET_KEY', 'ADMIN_PASSWORD']) {

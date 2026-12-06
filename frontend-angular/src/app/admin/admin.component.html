@@ -1,0 +1,183 @@
+<main class="admin-shell">
+  <section class="login-card" *ngIf="!token">
+    <p class="eyebrow">NUDO / ADMINISTRACIÓN</p>
+    <h1>Panel de administración</h1>
+    <p class="muted">Ingresa con tu cuenta de administrador.</p>
+    <form (submit)="signIn($event)">
+      <label>Usuario
+        <input name="username" [(ngModel)]="username" autocomplete="username" maxlength="80" required>
+      </label>
+      <label>Contraseña
+        <input name="password" [(ngModel)]="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p class="error" role="alert" *ngIf="loginError">{{ loginError }}</p>
+      <button type="submit" [disabled]="busy">{{ busy ? 'Ingresando…' : 'Ingresar al panel' }}</button>
+    </form>
+    <a class="back-link" routerLink="/productos">Volver a la tienda</a>
+  </section>
+
+  <ng-container *ngIf="token">
+    <header class="topbar">
+      <a class="brand" routerLink="/productos">nudo<span>BOTICA CONTEMPORÁNEA</span></a>
+      <div class="topbar-actions">
+        <span>{{ username }}</span>
+        <button class="button secondary" type="button" (click)="refreshSafely()" [disabled]="busy">Actualizar</button>
+        <button class="button" type="button" (click)="signOut()" [disabled]="busy">Cerrar sesión</button>
+      </div>
+    </header>
+    <div class="workspace">
+      <aside class="sidebar" aria-label="Navegación del panel">
+        <p class="eyebrow">GESTIÓN</p>
+        <button type="button" [class.active]="activeSection === 'dashboard'" (click)="activeSection = 'dashboard'">Panel general</button>
+        <button type="button" [class.active]="activeSection === 'products'" (click)="activeSection = 'products'">Productos</button>
+        <button type="button" [class.active]="activeSection === 'suppliers'" (click)="activeSection = 'suppliers'">Proveedores</button>
+        <button type="button" [class.active]="activeSection === 'kardex'" (click)="activeSection = 'kardex'">Kardex</button>
+      </aside>
+
+      <section class="content" *ngIf="activeSection === 'dashboard'">
+        <header class="section-header">
+          <div><p class="eyebrow">NUDO / GESTIÓN</p><h1>Panel general</h1><p class="muted">Resumen del catálogo y la actividad de inventario.</p></div>
+          <button type="button" (click)="startNewProduct()">＋ Nuevo producto</button>
+        </header>
+        <p class="notice" role="status" *ngIf="notice">{{ notice }}</p>
+        <div class="stats">
+          <article><span>Productos</span><strong>{{ products.length }}</strong></article>
+          <article><span>Valor de inventario</span><strong>{{ formatPrice(inventoryValueCents) }}</strong></article>
+          <article><span>Stock bajo (&lt; 5)</span><strong>{{ lowStockProducts.length }}</strong></article>
+          <article><span>Proveedores</span><strong>{{ suppliers.length }}</strong></article>
+        </div>
+        <div class="columns">
+          <section class="card">
+            <header><h2>Movimientos recientes</h2><button class="text-button" type="button" (click)="activeSection = 'kardex'">Ver Kardex →</button></header>
+            <p class="muted" *ngIf="!movements.length">Aún no hay movimientos de inventario.</p>
+            <div class="movement" *ngFor="let item of movements.slice(0, 6)">
+              <span><strong>{{ item.productName }}</strong><small>{{ item.createdAt | date:'short' }} · {{ item.movementType }}</small></span>
+              <b>{{ productCountForMovement(item) }}</b>
+            </div>
+          </section>
+          <section class="card">
+            <header><h2>Productos con stock bajo</h2></header>
+            <p class="muted" *ngIf="!lowStockProducts.length">No hay productos con stock bajo.</p>
+            <div class="movement" *ngFor="let item of lowStockProducts">
+              <span><strong>{{ item.name }}</strong><small>{{ item.id }}</small></span>
+              <b class="stock-low">{{ item.stock || 0 }} unidades</b>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section class="content" *ngIf="activeSection === 'products'">
+        <header class="section-header">
+          <div><p class="eyebrow">CATÁLOGO</p><h1>Productos</h1><p class="muted">Busca, filtra y administra el inventario.</p></div>
+          <button type="button" (click)="startNewProduct()">＋ Nuevo producto</button>
+        </header>
+        <p class="notice" role="status" *ngIf="notice">{{ notice }}</p>
+        <div class="toolbar">
+          <input type="search" [(ngModel)]="search" placeholder="Buscar por nombre, ID o colección" aria-label="Buscar productos">
+          <select [(ngModel)]="supplierFilter" aria-label="Filtrar por proveedor">
+            <option value="">Todos los proveedores</option>
+            <option *ngFor="let supplier of suppliers" [value]="supplier.id">{{ supplier.name }}</option>
+          </select>
+        </div>
+        <div class="table-wrap card">
+          <table>
+            <thead><tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Stock</th><th>Proveedor</th><th>Acciones</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let product of filteredProducts">
+                <td><strong>{{ product.name }}</strong><small>{{ product.id }} · {{ product.size }}</small></td>
+                <td>{{ product.category }}</td>
+                <td>{{ formatPrice(product.price) }}</td>
+                <td><span class="stock-pill" [class.low]="(product.stock || 0) < 5">{{ product.stock || 0 }} unidades</span></td>
+                <td>{{ supplierFor(product.id) }}</td>
+                <td class="row-actions">
+                  <button class="button secondary" type="button" (click)="editProduct(product)">Editar</button>
+                  <button class="button danger" type="button" (click)="deleteProduct(product)" [disabled]="busy">Eliminar</button>
+                </td>
+              </tr>
+              <tr *ngIf="!filteredProducts.length"><td colspan="6" class="muted">No hay productos que coincidan con el filtro.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <form class="card editor" (submit)="saveProduct($event)">
+          <header><h2>{{ selectedProductId ? 'Editar producto' : 'Agregar producto' }}</h2><span class="muted" *ngIf="selectedProductId">{{ selectedProductId }}</span></header>
+          <div class="form-grid">
+            <label>Nombre<input name="productName" [(ngModel)]="draft.name" maxlength="500" required></label>
+            <label>Categoría<input name="category" [(ngModel)]="draft.category" maxlength="500" required></label>
+            <label>Presentación<input name="size" [(ngModel)]="draft.size" maxlength="500" required></label>
+            <label>Precio (USD)<input name="price" [(ngModel)]="draft.price" type="number" min="0" max="100000" step="0.01" required></label>
+            <label>Stock disponible<input name="stock" [(ngModel)]="draft.stock" type="number" min="0" step="1" required></label>
+            <label>Proveedor<select name="supplierId" [(ngModel)]="draft.supplierId" required><option value="">Selecciona un proveedor</option><option *ngFor="let supplier of suppliers" [value]="supplier.id">{{ supplier.name }}</option></select></label>
+            <label class="wide">Descripción<textarea name="description" [(ngModel)]="draft.description" maxlength="500" rows="2" required></textarea></label>
+            <label>Beneficios (uno por línea)<textarea name="benefits" [(ngModel)]="draft.benefits" rows="3"></textarea></label>
+            <label>Colecciones (separadas por comas)<input name="collections" [(ngModel)]="draft.collections"></label>
+          </div>
+          <p class="error" role="alert" *ngIf="productError">{{ productError }}</p>
+          <div class="actions"><button type="submit" [disabled]="busy">{{ selectedProductId ? 'Guardar cambios' : 'Agregar producto' }}</button><button class="button secondary" type="button" (click)="startNewProduct()">Limpiar formulario</button></div>
+        </form>
+      </section>
+
+      <section class="content" *ngIf="activeSection === 'suppliers'">
+        <header class="section-header"><div><p class="eyebrow">PROVEEDORES</p><h1>Proveedores</h1><p class="muted">Administra tus proveedores y sus productos asociados.</p></div></header>
+        <p class="notice" role="status" *ngIf="notice">{{ notice }}</p>
+        <div class="columns">
+          <section class="card">
+            <header><h2>Proveedores registrados</h2><span class="count">{{ suppliers.length }}</span></header>
+            <p class="muted" *ngIf="!suppliers.length">No hay proveedores registrados.</p>
+            <div class="supplier-row" *ngFor="let supplier of suppliers">
+              <span><strong>{{ supplier.name }}</strong><small>{{ supplierProductCount(supplier.id) }} productos</small></span>
+              <button class="button danger" type="button" (click)="deleteSupplier(supplier)" [disabled]="busy">Eliminar</button>
+            </div>
+            <p class="error" role="alert" *ngIf="supplierError">{{ supplierError }}</p>
+            <p class="hint">No se puede eliminar un proveedor que tenga productos asignados.</p>
+          </section>
+          <form class="card" (submit)="addSupplier($event)">
+            <header><h2>Agregar proveedor</h2></header>
+            <label>Nombre del proveedor<input name="supplierName" [(ngModel)]="supplierName" maxlength="120" required placeholder="Ej. Distribuidora Andina"></label>
+            <p class="error" role="alert" *ngIf="supplierError">{{ supplierError }}</p>
+            <button type="submit" [disabled]="busy">Agregar proveedor</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="content" *ngIf="activeSection === 'kardex'">
+        <header class="section-header"><div><p class="eyebrow">INVENTARIO</p><h1>Kardex</h1><p class="muted">Entradas, ventas y ajustes de inventario.</p></div><button class="button secondary" type="button" (click)="refreshMovements()">Actualizar Kardex</button></header>
+        <p class="notice" role="status" *ngIf="notice">{{ notice }}</p>
+        <div class="stats kardex-stats">
+          <article><span>Compras / ingresos</span><strong>{{ purchaseUnits }}</strong></article>
+          <article><span>Ventas</span><strong>{{ salesUnits }}</strong></article>
+          <article><span>Ajustes netos</span><strong>{{ adjustmentUnits }}</strong></article>
+          <article><span>Movimientos</span><strong>{{ movements.length }}</strong></article>
+        </div>
+        <div class="columns">
+          <form class="card" (submit)="recordReceipt($event)">
+            <header><h2>Registrar compra o ingreso</h2></header>
+            <label>Producto<select name="receiptProduct" [(ngModel)]="receiptProductId" required><option value="">Selecciona un producto</option><option *ngFor="let product of products" [value]="product.id">{{ product.name }}</option></select></label>
+            <label>Unidades recibidas<input name="receiptQuantity" [(ngModel)]="receiptQuantity" type="number" min="1" step="1" required></label>
+            <label>Referencia u observación<input name="receiptNotes" [(ngModel)]="receiptNotes" maxlength="500"></label>
+            <p class="error" role="alert" *ngIf="receiptError">{{ receiptError }}</p>
+            <button type="submit" [disabled]="busy">Registrar ingreso</button>
+          </form>
+          <section class="card">
+            <header><h2>Filtrar movimientos</h2></header>
+            <label>Producto<select name="kardexProductFilter" [(ngModel)]="kardexProductFilter" (ngModelChange)="refreshMovements()"><option value="">Todos los productos</option><option *ngFor="let product of products" [value]="product.id">{{ product.name }}</option></select></label>
+            <p class="hint">Se muestran hasta los 100 movimientos más recientes.</p>
+            <p class="muted" role="status">{{ kardexStatus }}</p>
+          </section>
+        </div>
+        <div class="table-wrap card">
+          <table>
+            <thead><tr><th>Fecha</th><th>Producto</th><th>Movimiento</th><th>Cantidad</th><th>Saldo anterior</th><th>Saldo nuevo</th><th>Referencia / nota</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let item of movements">
+                <td>{{ item.createdAt | date:'short' }}</td><td>{{ item.productName }}</td><td>{{ item.movementType }}</td>
+                <td>{{ productCountForMovement(item) }}</td><td>{{ item.stockBefore }}</td><td>{{ item.stockAfter }}</td>
+                <td>{{ item.reference }}<small>{{ item.notes }}</small></td>
+              </tr>
+              <tr *ngIf="!movements.length"><td colspan="7" class="muted">Aún no hay movimientos de inventario.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </ng-container>
+</main>

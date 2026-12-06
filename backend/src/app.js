@@ -89,6 +89,13 @@ function createApp(repository, { frontendOrigin, adminPassword = process.env.ADM
     router.delete('/:id', authorize, asyncRoute(controller.remove));
     app.use(base, router);
   }
+  const angularAdmin = path.resolve(__dirname, '../../frontend-angular/dist/frontend-angular/browser');
+  app.use(express.static(angularAdmin, { index: false }));
+  app.get(['/admin', '/admin/'], (req, res, next) => {
+    res.sendFile(path.join(angularAdmin, 'index.html'), error => {
+      if (error) next(error);
+    });
+  });
   app.use('/api', (req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
   app.use(express.static(path.resolve(__dirname, '../../frontend'), { index: 'index.html' }));
   app.use((req, res) => res.status(404).send('No encontrado'));

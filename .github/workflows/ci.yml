@@ -64,3 +64,36 @@ jobs:
           separator='?'
           [[ "$RENDER_DEPLOY_HOOK_URL" == *\?* ]] && separator='&'
           curl --fail --silent --show-error --request POST "${RENDER_DEPLOY_HOOK_URL}${separator}ref=${GITHUB_SHA}" > /dev/null
+
+  deploy-pages:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend-angular/package-lock.json
+      - run: npm ci --prefix frontend-angular
+      - run: npm run build --prefix frontend-angular -- --base-href /nudo-botica/admin/
+      - name: Assemble GitHub Pages site
+        run: |
+          mkdir -p _site/admin
+          cp -R frontend/. _site/
+          cp -R frontend-angular/dist/frontend-angular/browser/. _site/admin/
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
