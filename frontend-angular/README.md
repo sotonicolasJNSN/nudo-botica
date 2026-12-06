@@ -12,12 +12,16 @@ ng serve
 
 Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
 
-The Angular administrator panel is available at `/admin`, including on the Render
-backend after deployment. It uses the backend API on the same origin in development
-and `https://nudo-botica.onrender.com` on GitHub Pages.
+The Angular administrator panel is available at `https://sotonicolasjnsn.github.io/nudo-botica/admin/`
+on GitHub Pages and `/admin` on the Render backend. It uses the backend API on the
+same origin in development and `https://nudo-botica.onrender.com` on GitHub Pages.
 For local development with a separately running backend, configure an Angular dev-server
 proxy or serve the frontend and API from the same origin. The included dev-server proxy
 forwards `/api` requests to `http://127.0.0.1:3000`; start the backend before using `/admin`.
+
+GitHub Pages is configured to publish the `main` branch root. Before committing Angular
+panel changes, run `npm run build:pages --prefix frontend-angular`; this refreshes the
+tracked `admin/` site bundle while leaving the existing storefront at the repository root.
 
 ## Administrator account
 
